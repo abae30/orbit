@@ -12,8 +12,11 @@ import { firstTrack } from "./track/first-track";
  */
 const asked = new URLSearchParams(location.search);
 const TURN = Number(asked.get("turn") ?? 1);
-/** To compare by feel: ?upright=0 leaves the picture fixed to the phone, with down at its lower edge. */
-const UPRIGHT = asked.get("upright") !== "0";
+/**
+ * How much the player's eye goes up and down with the phone. At 1 it is as if the maze
+ * ball were held in the same hand, and raising the phone looks up at it. Try ?follow=0.5.
+ */
+const FOLLOW = Number(asked.get("follow") ?? 1);
 /** Quality adjusts itself unless the address asks for one level, as with ?quality=0 for the best. */
 const LEVEL = asked.has("quality") ? Math.round(Number(asked.get("quality"))) || 0 : undefined;
 
@@ -30,10 +33,14 @@ async function start() {
    * picture can be turned back and down is always towards the floor.
    */
   const pageAngle = () =>
-    moving ? (screen.orientation?.angle ?? 0) - (UPRIGHT ? (hands.lean() * 180) / Math.PI : 0) : 0;
+    moving ? (screen.orientation?.angle ?? 0) - (hands.lean() * 180) / Math.PI : 0;
+  const raised = () => (moving ? FOLLOW * hands.raised() : 0);
   /** From the page's axes to the scene's. */
   const toScene = (v: Vec3) =>
-    rotate(fromRotationVector({ x: 0, y: 0, z: (-pageAngle() * Math.PI) / 180 }), v);
+    rotate(
+      fromRotationVector({ x: raised(), y: 0, z: 0 }),
+      rotate(fromRotationVector({ x: 0, y: 0, z: (-pageAngle() * Math.PI) / 180 }), v),
+    );
 
   connectInput(
     view.canvas,
@@ -97,7 +104,7 @@ async function start() {
     const began = performance.now();
     simulation.advance(elapsed);
     const physics = performance.now() - began;
-    view.draw(simulation.state(), elapsed, pageAngle());
+    view.draw(simulation.state(), elapsed, pageAngle(), raised());
     report?.(elapsed, physics, moving, simulation.state().progress);
     requestAnimationFrame(frame);
   });

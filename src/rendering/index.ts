@@ -8,7 +8,7 @@ import {
   WebGLRenderer,
 } from "three";
 import type { SimulationState } from "../simulation";
-import { conjugate, fromRotationVector, rotate, subtract } from "../simulation/vector";
+import { conjugate, fromRotationVector, multiply, rotate, subtract } from "../simulation/vector";
 import type { Track } from "../track";
 import { createConfetti } from "./confetti";
 import { createFloorShadow } from "./floor-shadow";
@@ -29,9 +29,10 @@ export interface View {
   /**
    * Draw one moment of the simulation, fitted to the canvas's present size on the page.
    * `elapsed` is the seconds since the last call, by which the zoom eases and quality is judged.
-   * `pageAngle` is the degrees by which the browser has turned the page on the screen.
+   * `pageAngle` is the degrees by which the page is turned from upright.
+   * `raised` is the radians by which the player looks up at the maze ball from below.
    */
-  draw(state: SimulationState, elapsed: number, pageAngle?: number): void;
+  draw(state: SimulationState, elapsed: number, pageAngle?: number, raised?: number): void;
   /** Ask for a view this many times larger, within its range. */
   zoom(factor: number): void;
   /** The shell's present radius on screen, in CSS pixels. */
@@ -155,19 +156,22 @@ export function createView(track: Track, options: ViewOptions = {}): View {
 
   return {
     canvas,
-    draw(state, elapsed, pageAngle = 0) {
+    draw(state, elapsed, pageAngle = 0, raised = 0) {
       setLevel(chosenLevel());
       fit();
-      const page = fromRotationVector({ x: 0, y: 0, z: (-pageAngle * Math.PI) / 180 });
-      camera.quaternion.copy(page);
-      camera.position.set(0, 0, distance);
+      const tipped = fromRotationVector({ x: raised, y: 0, z: 0 });
+      const eye = multiply(tipped, fromRotationVector({ x: 0, y: 0, z: (-pageAngle * Math.PI) / 180 }));
+      camera.quaternion.copy(eye);
+      camera.position.copy(rotate(eye, { x: 0, y: 0, z: distance }));
+      // It falls down the window, wherever that looks from.
+      confetti.object.quaternion.copy(tipped);
       zoom.ease(elapsed);
       if (camera.zoom !== zoom.size()) {
         camera.zoom = zoom.size();
         camera.updateProjectionMatrix();
       }
       // Where the marble would be with the maze ball in the middle of the window.
-      const seen = rotate(conjugate(page), subtract(state.marble.position, camera.position));
+      const seen = rotate(conjugate(eye), subtract(state.marble.position, camera.position));
       const reach = (-seen.z * Math.tan((FIELD_OF_VIEW * Math.PI) / 360)) / zoom.size();
       shift = framing.follow(
         { x: seen.x / (reach * camera.aspect), y: seen.y / reach },

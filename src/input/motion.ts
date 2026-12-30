@@ -45,28 +45,39 @@ export function createHands() {
   let scene: Quat | null = null;
   let last: Quat | null = null;
   let lean = 0;
+  let raised = 0;
+  let levelAt = 0;
   let paused = false;
   return {
     /** The turn since the last reading, as a rotation vector in the scene's axes. */
     turn(pose: Quat): Vec3 {
       const before = paused || !last ? pose : last;
+      const starting = paused || !scene;
       if (paused || !scene) scene = facingHolder(pose);
       paused = false;
       last = pose;
       const up = rotate(conjugate(pose), { x: 0, y: 0, z: 1 });
+      const flat = Math.hypot(up.x, up.y);
+      // Tipped on past lying flat, the screen's lower side is up. That is no half turn of the picture.
+      const over = up.x * Math.sin(lean) + up.y * Math.cos(lean) < 0 ? -1 : 1;
+      const off = Math.atan2(over * up.x, over * up.y) - lean;
       // Lying flat, no side of the screen is up, so the picture stays as it was.
-      const sure = Math.min(1, Math.max(0, (Math.hypot(up.x, up.y) - 0.2) / 0.2));
-      const off = Math.atan2(up.x, up.y) - lean;
+      const sure = Math.min(1, Math.max(0, (flat - 0.2) / 0.4));
       lean += sure * Math.atan2(Math.sin(off), Math.cos(off));
+      raised = Math.atan2(over * flat, up.z);
+      if (starting) levelAt = raised;
       return rotate(conjugate(scene), toRotationVector(multiply(pose, conjugate(before))));
     },
     /** Radians from the phone's top edge, clockwise, to the side of the screen that is up in the room. */
     lean: () => lean,
+    /** Radians by which the back of the phone points further up than when it was level. */
+    raised: () => Math.atan2(Math.sin(raised - levelAt), Math.cos(raised - levelAt)),
     /** From the phone's axes to the scene's. */
     toScene: (v: Vec3): Vec3 => (scene && last ? rotate(multiply(conjugate(scene), last), v) : v),
     /** Take the way the phone is held now as the one that is level. */
     level() {
       if (last) scene = facingHolder(last);
+      levelAt = raised;
     },
     /** Leave out however the phone is moved until the next reading, and go on from there. */
     pause() {

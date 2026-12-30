@@ -140,11 +140,16 @@ export interface Flap extends Hinge {
   color: TrackColor;
 }
 
-export interface Track {
+export interface Opening {
   /** Where the marble's centre rests at the start, in the maze ball's own axes. */
   start: Vec3;
   /** How the maze ball is turned when play begins. Defaults to its own axes lying along the screen's. */
   opening?: Quat;
+}
+
+export interface Track extends Opening {
+  /** Scoops further on that play begins from again once the marble has been in them, each on the step of that number. */
+  later?: readonly (Opening & { step: number })[];
   /** In playing order. Steps are numbered from 1 through the whole list. */
   sections: readonly Section[];
 }

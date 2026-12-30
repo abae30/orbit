@@ -35,9 +35,9 @@ async function start() {
     view,
   );
   const resetIcon = createResetIcon();
-  function reset() {
+  function reset(fromStart?: boolean) {
     hands.level();
-    simulation.reset();
+    simulation.reset(fromStart);
     view.clearConfetti();
   }
   connectReset(window, resetIcon, { reset });

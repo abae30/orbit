@@ -134,18 +134,40 @@ export function connectInput(
   surface.addEventListener("gesturechange", pinch, active);
 }
 
-/** Resets when `icon` is pressed, or R is typed anywhere on `page`. */
+/** Milliseconds for which the icon is held to go back to the very start. */
+const HOLD = 600;
+
+/** Resets when `icon` is pressed, or R is typed anywhere on `page`. Held, or with Shift, it goes back to the very start. */
 export function connectReset(
   page: EventTarget,
   icon: EventTarget,
   commands: Pick<Simulation, "reset">,
 ): void {
-  icon.addEventListener("click", () => commands.reset());
+  let holding: ReturnType<typeof setTimeout> | undefined;
+  let held = false;
+  icon.addEventListener("pointerdown", () => {
+    held = false;
+    clearTimeout(holding);
+    holding = setTimeout(() => {
+      held = true;
+      commands.reset(true);
+    }, HOLD);
+  });
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
+    icon.addEventListener(type, () => clearTimeout(holding));
+  }
+  // Holding a finger down would otherwise open a menu on some phones.
+  icon.addEventListener("contextmenu", (event) => event.preventDefault());
+  icon.addEventListener("click", () => {
+    // Letting go after a hold is a click too.
+    if (!held) commands.reset();
+    held = false;
+  });
   page.addEventListener("keydown", (event) => {
-    const { key, repeat, ctrlKey, metaKey, altKey } = event as KeyboardEvent;
+    const { key, repeat, ctrlKey, metaKey, altKey, shiftKey } = event as KeyboardEvent;
     // With a modifier it belongs to the browser: Cmd+R and Ctrl+R reload.
     if (key.toLowerCase() !== "r" || repeat || ctrlKey || metaKey || altKey) return;
-    commands.reset();
+    commands.reset(shiftKey);
   });
 }
 

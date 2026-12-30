@@ -1,11 +1,11 @@
 import { conjugate, fromRotationVector, fromUpTo, multiply, rotate, unit } from "../simulation/vector";
-import { type Section, type Station, type Track, restingOn } from "./index";
+import { type Opening, type Section, type Station, type Track, restingOn } from "./index";
 import type { Stretch } from "./run";
 import { stretchOne } from "./stretch-one";
 import { stretchThree } from "./stretch-three";
 import { stretchTwo } from "./stretch-two";
 
-/** Which way the first scoop faces at the start, in radians to the right of the player. */
+/** Which way a scoop faces at the start, in radians to the right of the player. */
 const FRONT = -0.45;
 
 /**
@@ -35,14 +35,16 @@ for (const { hollow, sections } of stretches) {
   for (const section of sections) steps += section.steps;
 }
 
-const { hollow, sections: opening } = stretches[0]!;
-/** Held so that the marble waits at the bottom of its scoop, and so that the scoop is in front, a little to the left. */
-const level = conjugate(fromUpTo(unit(hollow.up)));
-const mouth = rotate(level, opening[0]!.stations[0]!.at);
-const facing = fromRotationVector({ x: 0, y: FRONT - Math.atan2(mouth.x, mouth.z), z: 0 });
+/** Held so that the marble waits at the bottom of a scoop, and so that the scoop is in front, a little to the left. */
+function openingAt({ hollow, section }: Scoop): Opening {
+  const level = conjugate(fromUpTo(unit(hollow.up)));
+  const mouth = rotate(level, section.stations[0]!.at);
+  const facing = fromRotationVector({ x: 0, y: FRONT - Math.atan2(mouth.x, mouth.z), z: 0 });
+  return { start: restingOn(hollow), opening: multiply(facing, level) };
+}
 
 export const firstTrack: Track = {
-  start: restingOn(hollow),
-  opening: multiply(facing, level),
+  ...openingAt(scoops[0]!),
+  later: scoops.slice(1).map((scoop) => ({ ...openingAt(scoop), step: scoop.first })),
   sections: stretches.flatMap(({ sections }) => sections),
 };

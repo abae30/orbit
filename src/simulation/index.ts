@@ -1,6 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { MARBLE_RADIUS } from "../dimensions";
-import { type Track, buildTrack } from "../track";
+import { type Opening, type Track, buildTrack } from "../track";
 import { firstTrack } from "../track/first-track";
 import { createHandling } from "./handling";
 import { createMovingParts } from "./moving-parts";
@@ -69,10 +69,11 @@ export interface Simulation {
    */
   pull(acceleration: Vec3): void;
   /**
-   * Put the maze ball back in its opening pose with the marble still at the
-   * start, forgetting everything that was under way.
+   * Put the marble back, still, in the furthest scoop that it has been in, with the
+   * maze ball held for that, forgetting everything that was under way. From the very
+   * start instead if asked, or once the track is finished.
    */
-  reset(): void;
+  reset(fromStart?: boolean): void;
   /** A snapshot of the present moment. */
   state(): SimulationState;
 }
@@ -106,7 +107,10 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
   await RAPIER.init();
 
   let pulled: Vec3 = { x: 0, y: -GRAVITY, z: 0 };
-  let attempt = begin(options);
+  const track = options.track ?? firstTrack;
+  const start: Opening = { ...track, start: options.marbleStart ?? track.start };
+  let from = start;
+  let attempt = begin(track, from);
   return {
     turn: (rotation) => attempt.turn(rotation),
     shake: (push) => attempt.shake(push),
@@ -117,32 +121,35 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
       pulled = size > MAX_PULL ? scale(acceleration, MAX_PULL / size) : { ...acceleration };
       attempt.pull(pulled);
     },
-    reset() {
+    reset(fromStart = false) {
+      const finished = attempt.state().progress.status === "finished";
+      from = fromStart || finished ? start : (attempt.reached() ?? from);
       attempt.end();
-      attempt = begin(options);
+      attempt = begin(track, from);
       attempt.pull(pulled);
     },
   };
 }
 
 interface Attempt extends Omit<Simulation, "reset"> {
+  /** The furthest scoop that the marble has been in, if it is any but the one where it began or one before. */
+  reached(): Opening | null;
   /** Release the engine's memory. Nothing else may be called afterwards. */
   end(): void;
 }
 
 /**
- * One go at the track, from its start. Reset throws it away and begins another,
+ * One go at the track, from its start or a later scoop. Reset throws it away and begins another,
  * so whatever is created or remembered in here needs no resetting of its own.
  */
-function begin(options: SimulationOptions): Attempt {
+function begin(track: Track, from: Opening): Attempt {
   const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
   world.timestep = STEP;
   world.lengthUnit = LENGTH_UNIT;
   world.integrationParameters.contact_natural_frequency = CONTACT_FREQUENCY;
 
-  const track = options.track ?? firstTrack;
-  const opening = track.opening ?? IDENTITY;
-  const start = rotate(opening, options.marbleStart ?? track.start);
+  const opening = from.opening ?? IDENTITY;
+  const start = rotate(opening, from.start);
   const mazeBall = world.createRigidBody(
     RAPIER.RigidBodyDesc.kinematicPositionBased().setRotation(opening),
   );
@@ -185,6 +192,10 @@ function begin(options: SimulationOptions): Attempt {
     };
   };
 
+  const later = track.later ?? [];
+  const beganAt = later.findIndex((scoop) => scoop === from);
+  let furthest = beganAt;
+
   let unspent = 0;
   let previous = pose();
   let current = previous;
@@ -212,6 +223,9 @@ function begin(options: SimulationOptions): Attempt {
     if (surface) resistRolling(marble, surface, length(world.gravity), STEP);
     previous = current;
     current = pose();
+    // Only its own scoop counts for a stretch: a falling marble may land on any part of the track.
+    const { status, step } = current.progress;
+    if (status === "on-track") furthest = Math.max(furthest, later.findIndex((scoop) => scoop.step === step));
   }
 
   return {
@@ -252,6 +266,7 @@ function begin(options: SimulationOptions): Attempt {
         if (body.isDynamic()) body.wakeUp();
       });
     },
+    reached: () => (furthest > beganAt ? later[furthest]! : null),
     end: () => world.free(),
   };
 }

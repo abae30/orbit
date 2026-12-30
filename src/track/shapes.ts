@@ -209,6 +209,8 @@ const SPARING = {
   along: 0.005,
   /** What `along` is for a support: nothing there is long and evenly curved enough to show a corner. */
   support: 0.009,
+  /** And for trim, which is thin and tightly curved, so that much of it is a pixel or two. */
+  trim: 0.016,
   /** Radians by which its blended normal may be off, across a slice. More, and highlights change their shape. */
   gloss: 0.05,
   /** Most that the surface turns between neighbouring points, in radians: across, and along. */
@@ -277,7 +279,7 @@ function drawnPoints({ outline }: Ring, tolerance: number): DrawnPoint[] {
 }
 
 /** The slices of a ribbon that are enough to draw it, always with its first and last. */
-function drawnSlices(given: readonly Placed[], { support = false, print }: Drawing): Placed[] {
+function drawnSlices(given: readonly Placed[], { coarse, print }: Drawing): Placed[] {
   const slices = given.flatMap((slice, i): Placed[] => {
     const next = given[i + 1];
     if (!next || slice.ring.lean !== 0 || next.ring.lean !== 0) return [slice];
@@ -288,7 +290,7 @@ function drawnSlices(given: readonly Placed[], { support = false, print }: Drawi
         : { ring: curvedBetween(slice.ring, next.ring, t), along: slice.along + (next.along - slice.along) * t };
     });
   });
-  const tolerance = support ? SPARING.support : SPARING.along;
+  const tolerance = SPARING[coarse ?? "along"];
   // Plain numbers, three for each point: a long track has half a million of these.
   const known = slices.map(({ ring }) => {
     const points = new Float64Array(3 * OUTLINE_POINTS);
@@ -366,7 +368,8 @@ export interface Drawing {
   closed: readonly [start: boolean, finish: boolean];
   /** Leaves out the faces that have this at all their corners. */
   hides?: (point: OutlinePoint) => boolean;
-  support?: boolean;
+  /** What it is, if no part of the route: that can do with fewer slices. */
+  coarse?: "support" | "trim";
   /** Where something is printed on it, from and to so many centimetres along. */
   print?: readonly [from: number, to: number];
 }

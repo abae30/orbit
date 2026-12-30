@@ -1,32 +1,16 @@
 import { type Vec3, add, cross, dot, scale, subtract, unit } from "../simulation/vector";
-import type { Flap, Section, Station, Support, TrackColor } from "./index";
+import type { Flap, Station, Support, TrackColor } from "./index";
+import type { Obstacle } from "./obstacles";
 
 /**
- * Obstacles with parts that swing on axles, for a layout to put anywhere in the
- * shell and at any angle. Nothing drives them but gravity, the marble and the way
- * the maze ball is moved.
+ * Obstacles with parts that swing on axles, to place and join like those of
+ * `obstacles.ts`: each carries on from a station and says where it ends, in a ribbon
+ * of the same shape. Nothing drives them but gravity, the marble and the way the maze
+ * ball is moved. "Level", "left" and "above" are the entry's own.
  */
 
-/** Where an obstacle begins, as the track before it would end there. */
-export interface Placement {
-  /** The middle of the running surface. */
-  at: Vec3;
-  heading: Vec3;
-  /** Which way the running surface faces. */
-  up: Vec3;
-}
-
-export interface MovingObstacle {
-  /** In playing order. The first starts at `entry` and the last ends at `exit`. */
-  sections: Section[];
-  /** End the section before with this very station and the ribbon carries on without a gap. */
-  entry: Station;
-  /** Begin the section after with this one. */
-  exit: Station;
-}
-
 const DEGREE = Math.PI / 180;
-/** The ordinary channel that leads in and out. */
+/** The track on both sides of the carrier's gap. */
 const CHANNEL = { width: 1.7, rim: 0.45 };
 /** Friction on the axles. A part let go swings a few times and hangs still within two seconds. */
 const DRAG = 3;
@@ -35,8 +19,8 @@ const PLATE = 0.22;
 /** Centimetres across the axle, from the outside of what swings to the inside of what holds it. */
 const FROM_BOSS = { end: 0.36, play: 0.08 };
 
-/** Places and directions by how far they are to the right, up and onwards of a placement. */
-function frame({ at, heading, up }: Placement) {
+/** Places and directions by how far they are to the right, up and onwards of a station. */
+function frame({ at, heading, up }: Station) {
   const onwards = unit(heading);
   const above = unit(subtract(up, scale(onwards, dot(up, onwards))));
   const right = cross(onwards, above);
@@ -45,7 +29,7 @@ function frame({ at, heading, up }: Placement) {
   return { direction, place: (x: number, y: number, z: number) => add(at, direction(x, y, z)) };
 }
 
-export interface CarrierOptions extends Placement {
+export interface CarrierOptions {
   colors?: { track: TrackColor; cradle: TrackColor };
   /** Centimetres from the axle down to the cradle's floor. */
   drop?: number;
@@ -80,9 +64,9 @@ const CRADLE = { half: 0.85, width: 1.4, rim: 0.4 };
  * Harder: a lower `lip`, a longer `swing`. Easier: a higher `lip`. A longer `drop`
  * widens the gap and slows the swing.
  */
-export function swingingCarrier(options: CarrierOptions): MovingObstacle {
+export function swingingCarrier(from: Station, options: CarrierOptions = {}): Obstacle {
   const { colors = { track: "teal", cradle: "marigold" }, drop = 2.7, swing = 40, lip = 0.13 } = options;
-  const { place, direction } = frame(options);
+  const { place, direction } = frame(from);
   const { half } = CRADLE;
 
   /** The way down from the axle to the cradle, and along it, once swung by some degrees from the dock. */
@@ -147,23 +131,23 @@ export function swingingCarrier(options: CarrierOptions): MovingObstacle {
     };
   };
 
-  const entry: Station = { at: place(0, 0, 0), heading: direction(0, 0, 1), up: direction(0, 1, 0), ...CHANNEL };
+  const dockEnd: Station = { at: place(0, 0, DOCK), heading: direction(0, 0, 1), up: direction(0, 1, 0), ...CHANNEL };
   const landing = (onwards: number, below: number): Station => ({
     at: onCradle(half + CLEARANCE + onwards, drop - lip + LEDGE + below, 0, swing),
     heading: cradleWay(1, 0.06, swing),
     up: cradleWay(0, -1, swing),
     ...CHANNEL,
   });
-  const exit = landing(DOCK, 0.06 * DOCK);
+  const { width, rim, thickness = 0.3 } = from;
+  const end = { ...landing(DOCK, 0.06 * DOCK), width, rim, thickness };
   return {
-    entry,
-    exit,
+    end,
     sections: [
       {
         name: "dock",
         color: colors.track,
         steps: 1,
-        stations: [entry, { ...entry, at: place(0, 0, DOCK) }],
+        stations: [from, dockEnd],
         supports: [arm(1), arm(-1)],
       },
       {
@@ -180,12 +164,12 @@ export function swingingCarrier(options: CarrierOptions): MovingObstacle {
           bars: [slung],
         },
       },
-      { name: "landing stage", color: colors.track, steps: 1, stations: [landing(0, 0), exit] },
+      { name: "landing stage", color: colors.track, steps: 1, stations: [landing(0, 0), end] },
     ],
   };
 }
 
-export interface GateOptions extends Placement {
+export interface GateOptions {
   colors?: { track: TrackColor; flap: TrackColor };
   /** The side to tip down to open it, as seen by the marble. */
   opens?: "left" | "right";
@@ -209,7 +193,7 @@ const GATE_SWING = 50;
  * edge, while the marble rides up inside the same edge and can roll by beneath it.
  *
  * It opens enough from about 40 degrees, and past 65 the marble goes over the edge. It
- * covers 2 steps, and is entered and left level, by an ordinary channel.
+ * covers 2 steps, and is entered and left level.
  *
  * Space, with the defaults: 5 cm onwards, 3 cm above the entry and 0.3 cm below it,
  * 1.8 cm to the side its arms stand on and 1.5 cm to the side it opens to, plus room
@@ -218,9 +202,9 @@ const GATE_SWING = 50;
  *
  * Harder: a lower `rim`, or bends in the track before and after. Easier: a higher one.
  */
-export function tippingGate(options: GateOptions): MovingObstacle {
+export function tippingGate(from: Station, options: GateOptions = {}): Obstacle {
   const { colors = { track: "coral", flap: "marigold" }, opens = "left", rim = 1.1 } = options;
-  const { place: anywhere, direction: anyWay } = frame(options);
+  const { place: anywhere, direction: anyWay } = frame(from);
   /** Mirrored for a gate that opens to the right. */
   const side = opens === "left" ? 1 : -1;
   const place = (x: number, y: number, z: number) => anywhere(x * side, y, z);
@@ -234,7 +218,8 @@ export function tippingGate(options: GateOptions): MovingObstacle {
     up: direction(0, 1, 0),
     ...shape,
   });
-  const [entry, exit] = [station(0, CHANNEL), station(GATE.length, CHANNEL)];
+  const { width, rim: ownRim, thickness = 0.3 } = from;
+  const end: Station = { ...station(GATE.length, { width, rim: ownRim }), thickness };
 
   const [dx, dy] = [FLAP.aside - GATE_AXLE.aside, FLAP.up - GATE_AXLE.up];
   /** Down the flap from the axle, by share of the way to its end. */
@@ -270,14 +255,13 @@ export function tippingGate(options: GateOptions): MovingObstacle {
   };
   const walls = { width: GATE.width, rim };
   return {
-    entry,
-    exit,
+    end,
     sections: [
       {
         name: "tipping gate",
         color: colors.track,
         steps: 2,
-        stations: [entry, ...GATE.walled.map((z) => station(z, walls)), exit],
+        stations: [from, ...GATE.walled.map((z) => station(z, walls)), end],
         supports: [arm(-1), arm(1)],
         flaps: [flap],
       },

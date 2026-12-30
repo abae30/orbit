@@ -15,7 +15,7 @@ import { createMarble } from "./marble";
 import { FULL_QUALITY, type Quality } from "./quality";
 import { OUTER_RADIUS, createShell } from "./shell";
 import { createKeyLight, photographStudio } from "./studio";
-import { createTrackPieces } from "./track";
+import { createTrackModel } from "./track";
 import { createZoom } from "./zoom";
 
 const FIELD_OF_VIEW = 25;
@@ -60,9 +60,9 @@ export function createView(track: Track): View {
   // Everything that turns with the maze ball. Lights stay fixed to the room.
   const mazeBall = new Group();
   const shell = createShell(studio);
-  const pieces = createTrackPieces(track);
-  const fade = createFade(pieces);
-  mazeBall.add(shell, ...pieces);
+  const trackModel = createTrackModel(track);
+  mazeBall.add(shell, trackModel.group);
+  const fade = createFade(trackModel.pieces);
   scene.add(mazeBall);
 
   const marble = createMarble();
@@ -130,6 +130,7 @@ export function createView(track: Track): View {
       }
       mazeBall.quaternion.copy(state.orientation);
       mazeBall.position.copy(state.position);
+      trackModel.move(state.parts);
       floorShadow.follow(state.position);
       marble.move(state.marble);
       mazeBall.updateMatrixWorld();

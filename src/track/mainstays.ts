@@ -48,9 +48,13 @@ export function prop(on: Station, towards: Vec3, loose = false): Support {
   };
 }
 
-/** Holds a seesaw's cradle out to one side, where other track lies straight beneath it. */
-export function aside(cradle: Station, side: "left" | "right", towards: Vec3): Support {
-  const { stands, stations } = strut(cradle, side, towards);
+/**
+ * Holds a seesaw's cradle out to one side, where other track lies straight beneath it. The arm
+ * leaves square to the seesaw, or turned by so many radians to the right.
+ */
+export function aside(cradle: Station, side: "left" | "right", towards: Vec3, turned = 0): Support {
+  const heading = frame(cradle).way(Math.cos(turned), 0, Math.sin(turned));
+  const { stands, stations } = strut({ ...cradle, heading }, side, towards);
   return { stands, sunk: 0, stations };
 }
 
@@ -128,7 +132,7 @@ export function scoop({ color, out: outwards, down: downwards, leaves, level = 9
       ...shape,
     };
   };
-  const hollow = peeling(level, { width: 2.3, rim: 0.42 });
+  const hollow = peeling(level, { width: 2.3, rim: 0.58 });
   const { way, place } = frame(hollow);
   const side = leaves === "right" ? 1 : -1;
   const bend = 55 * DEGREE;
@@ -138,7 +142,7 @@ export function scoop({ color, out: outwards, down: downwards, leaves, level = 9
     heading: way(Math.cos(bend), 0, side * Math.sin(bend)),
     up: hollow.up,
     width: 1.9,
-    rim: 0.5,
+    rim: 0.6,
   };
   return {
     hollow,
@@ -166,8 +170,8 @@ const CHANNEL = { width: 1.7, rim: 0.45 };
 const NEAR_ARM = 2.6;
 const FAR_ARM = 2;
 /** How it lies waiting, sloping up from the near end, and how far the far end swings down. In radians. */
-const RESTING = 0.17;
-const SWING = 0.34;
+const RESTING = 0.125;
+const SWING = 0.25;
 /** Room for the ends to swing past the fixed track. Too narrow for a marble. */
 const CLEARANCE = 0.25;
 /** The marble steps down by this much on to the seesaw, and again off it. */

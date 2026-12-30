@@ -208,7 +208,7 @@ const SPARING = {
   across: 0.022,
   along: 0.005,
   /** What `along` is for a support: nothing there is long and evenly curved enough to show a corner. */
-  support: 0.009,
+  support: 0.018,
   /** And for trim, which is thin and tightly curved, so that much of it is a pixel or two. */
   trim: 0.016,
   /** Radians by which its blended normal may be off, across a slice. More, and highlights change their shape. */

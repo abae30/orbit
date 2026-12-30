@@ -1,6 +1,7 @@
 import { SHELL_RADIUS } from "../dimensions";
 import { type Vec3, add, cross, dot, scale, subtract, unit } from "../simulation/vector";
 import type { Section, Station, Support, TrackColor } from "./index";
+import { strut } from "./both-sides";
 import type { Obstacle } from "./obstacles";
 
 /**
@@ -45,6 +46,12 @@ export function prop(on: Station, towards: Vec3, loose = false): Support {
       { at: planted, heading: foot, up: dot(settled, settled) > 0.04 ? settled : way(1, 0), ...FOOT },
     ],
   };
+}
+
+/** Holds a seesaw's cradle out to one side, where other track lies straight beneath it. */
+export function aside(cradle: Station, side: "left" | "right", towards: Vec3): Support {
+  const { stands, stations } = strut(cradle, side, towards);
+  return { stands, sunk: 0, stations };
 }
 
 /**

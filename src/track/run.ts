@@ -1,4 +1,4 @@
-import { type Vec3, add, length, scale, subtract, unit } from "../simulation/vector";
+import { type Vec3, add, cross, fromRotationVector, length, rotate, scale, subtract, unit } from "../simulation/vector";
 import { strut } from "./both-sides";
 import type { Section, Station, Support, TrackColor } from "./index";
 import { post, prop } from "./mainstays";
@@ -54,6 +54,15 @@ function swaying(stations: readonly Station[], i: number): Pick<Station, "rollin
 }
 
 export const endOf = ({ stations }: Section): Station => stations.at(-1)!;
+
+/**
+ * The same place with the way on climbing by so many degrees. After a part that tips the marble
+ * off, ribbon that starts like this slows it down.
+ */
+export function rising(end: Station, degrees: number): Station {
+  const turn = fromRotationVector(scale(unit(cross(end.heading, end.up)), (degrees * Math.PI) / 180));
+  return { ...end, heading: rotate(turn, end.heading), up: rotate(turn, end.up) };
+}
 
 /** Where ribbon starts that takes over from the back of another: a hair further on and lower, for that ribbon ends here. */
 export function offTheBack(back: Section): Station {

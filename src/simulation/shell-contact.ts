@@ -24,9 +24,8 @@ export function createShellContact(world: RAPIER.World, mazeBall: RAPIER.RigidBo
   );
 
   return {
-    /** Call before every physics step with where the marble will be after it. */
-    follow(marble: Vec3) {
-      const centre = mazeBall.translation();
+    /** Call before every physics step with where the marble and shell will be after it. */
+    follow(marble: Vec3, centre: Vec3) {
       const offset = { x: marble.x - centre.x, y: marble.y - centre.y, z: marble.z - centre.z };
       const distance = length(offset);
       // In the very middle no point is nearest, and the wall is far away anyway.

@@ -17,6 +17,10 @@ export function length(v: Vec3): number {
   return Math.hypot(v.x, v.y, v.z);
 }
 
+export function scale(v: Vec3, by: number): Vec3 {
+  return { x: v.x * by, y: v.y * by, z: v.z * by };
+}
+
 export function lerp(a: Vec3, b: Vec3, t: number): Vec3 {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
 }

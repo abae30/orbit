@@ -8,11 +8,13 @@ export type { Quat, Vec3 } from "./vector";
 
 /**
  * Positions are in centimetres and seconds, in screen axes: x right, y up,
- * z towards the viewer, with the origin at the centre of the shell.
+ * z towards the viewer, with the origin at the centre of the shell when it is not being shaken.
  */
 export interface SimulationState {
   /** How the shell and track are turned from their opening pose. */
   orientation: Quat;
+  /** Where shaking has shifted the shell's centre to. The origin when at rest. */
+  position: Vec3;
   marble: {
     position: Vec3;
     velocity: Vec3;
@@ -26,6 +28,12 @@ export interface Simulation {
    * the axis (right-hand rule) and its length the angle in radians.
    */
   turn(rotation: Vec3): void;
+  /**
+   * Jolt the maze ball from centre, after which it springs back by itself. The
+   * vector is the shift it peaks at, in centimetres and screen axes, up to a
+   * limit. The marble feels it only through what it touches.
+   */
+  shake(push: Vec3): void;
   /**
    * Move time forward by the seconds that passed since the last call. Physics
    * runs in fixed increments; a long pause, such as a hidden tab, is discarded.
@@ -79,6 +87,7 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
 
   const pose = (): SimulationState => ({
     orientation: { ...mazeBall.rotation() },
+    position: { ...mazeBall.translation() },
     marble: {
       position: { ...marble.translation() },
       velocity: { ...marble.linvel() },
@@ -91,15 +100,20 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
   let current = previous;
 
   function step() {
+    const held = handling.advance(STEP);
+    mazeBall.setNextKinematicRotation(held.orientation);
+    mazeBall.setNextKinematicTranslation(held.position);
     const { x, y, z } = marble.translation();
     const velocity = marble.linvel();
     // Aim at where the marble is about to be, so a fast one meets the curve there.
-    shellContact.follow({
-      x: x + velocity.x * STEP,
-      y: y + velocity.y * STEP,
-      z: z + velocity.z * STEP,
-    });
-    mazeBall.setNextKinematicRotation(handling.advance(STEP));
+    shellContact.follow(
+      {
+        x: x + velocity.x * STEP,
+        y: y + velocity.y * STEP,
+        z: z + velocity.z * STEP,
+      },
+      held.position,
+    );
     world.step();
     previous = current;
     current = pose();
@@ -107,6 +121,7 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
 
   return {
     turn: handling.turn,
+    shake: handling.shake,
     advance(elapsed) {
       if (elapsed > LONGEST_FRAME) return;
       unspent += elapsed;
@@ -120,6 +135,7 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
       const t = Math.min(1, Math.max(0, unspent / STEP));
       return {
         orientation: slerp(previous.orientation, current.orientation, t),
+        position: lerp(previous.position, current.position, t),
         marble: {
           position: lerp(previous.marble.position, current.marble.position, t),
           velocity: lerp(previous.marble.velocity, current.marble.velocity, t),

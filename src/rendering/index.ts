@@ -80,6 +80,7 @@ export function createView(): View {
     draw(state) {
       fit();
       mazeBall.quaternion.copy(state.orientation);
+      mazeBall.position.copy(state.position);
       marble.position.copy(state.marble.position);
       marble.quaternion.copy(state.marble.orientation);
       renderer.render(scene, camera);

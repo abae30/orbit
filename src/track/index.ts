@@ -19,6 +19,7 @@ import {
   type Shape,
   CORNER,
   drawnRibbon,
+  footed,
   openBand,
   rounded,
   solidRibbon,
@@ -61,6 +62,8 @@ export interface Support {
   grips?: Station;
   /** How much of its start lies hidden inside the track, in centimetres. Defaults to none. */
   sunk?: number;
+  /** Whether it stands on the shell, on a moulded foot. */
+  stands?: boolean;
 }
 
 export interface Hinge {
@@ -354,7 +357,7 @@ function fittingsOf(section: Section, own: readonly Link[], fixed: readonly Link
   if (part === null && !own[0]!.startsRibbon) {
     addBand("joint", section.color, fixed, own[0]!.from.travelled, JOINT);
   }
-  for (const { stations, grips, sunk = 0 } of section.supports ?? []) {
+  for (const { stations, grips, sunk = 0, stands } of section.supports ?? []) {
     // Nothing rolls along it, so it can do without the track's finest slices.
     const slices: Placed[] = [];
     const rings = sweep(stations);
@@ -363,7 +366,9 @@ function fittingsOf(section: Section, own: readonly Link[], fixed: readonly Link
       const gap = last ? length(subtract(ring.at, last.ring.at)) : 0;
       if (!last || gap > SUPPORT_SPACING || i === rings.length - 1) slices.push({ ring, along: (last?.along ?? 0) + gap });
     });
-    const pairs = slices.slice(1).map((to, i): [Placed, Placed] => [slices[i]!, to]);
+    // The marble cannot reach where the foot spreads, so only the drawing has it.
+    const drawn = stands ? footed(slices) : slices;
+    const pairs = drawn.slice(1).map((to, i): [Placed, Placed] => [drawn[i]!, to]);
     const runs = divide(pairs, ([from, to]) => [from.along, to.along], () => false);
     // What is sunk into the track would press on a marble rolling over it.
     const shown = slices.filter(({ along }) => along >= sunk).map(({ ring }) => ring);

@@ -104,6 +104,7 @@ function brace(on: Station, to: Footing, { under = false, waist = 0.6, twist = 6
   const twisted = (share: number) => rotate(fromRotationVector(scale(out, share * twist * DEGREE)), settled);
   return {
     grips: on,
+    stands: true,
     sunk: under ? 0.25 : 0.4 * on.width,
     stations: [
       { at: root, heading: leaving, up: facing, width: 0.8, rim: 0.03, thickness: 0.17 },
@@ -312,6 +313,7 @@ function cradle(): Support[] {
       ],
     },
     {
+      stands: true,
       stations: [
         { at: stem, heading: add(scale(up, -1), scale(outward, 0.8)), up: add(outward, scale(up, 0.8)), width: 0.66, rim: 0.06, thickness: 0.3 },
         { at: scale(foot, PLANTED), heading: foot, up: subtract(up, scale(foot, foot.y)), ...FOOT },

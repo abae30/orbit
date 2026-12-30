@@ -52,6 +52,84 @@ export function rounded(slices: readonly Placed[], finish = false): Placed[] {
   return finish ? result.reverse() : result;
 }
 
+/**
+ * How a support's foot spreads out where it meets the shell. A marble lying
+ * against both would stay clear of it: keep it in the hollow between them.
+ */
+const FOOT = {
+  /** How far it reaches past the ribbon's edges, and past its two faces. */
+  spread: 0.24,
+  rise: 0.18,
+  height: 0.4,
+  /** Thickness at its rim. */
+  edge: 0.05,
+  /** 2 makes an ellipse; higher is blunter at the ends. */
+  fullness: 2.4,
+  slices: 9,
+};
+
+/** Swells the last slices of a ribbon into an oval foot, as if moulded in one piece. Only for drawing. */
+export function footed(slices: readonly Placed[]): Placed[] {
+  const end = slices.at(-1)!;
+  const at = (fromEnd: number) => {
+    const along = end.along - fromEnd;
+    const i = Math.max(1, slices.findIndex((slice) => slice.along >= along - 1e-9));
+    const [a, b] = [slices[i - 1]!, slices[i]!];
+    return between(a.ring, b.ring, (along - a.along) / (b.along - a.along));
+  };
+  const result = slices.filter(({ along }) => along < end.along - FOOT.height - 0.02);
+  const add = (fromEnd: number, share: number, lean: number) =>
+    result.push({ ring: towardsOval(at(fromEnd), share, lean), along: end.along - fromEnd });
+  // A hollow quarter of an oval, from along the ribbon to nearly along the shell.
+  for (let i = 0; i < FOOT.slices; i++) {
+    const angle = (i / FOOT.slices) * (Math.PI / 2);
+    const [across, down] = [FOOT.spread * Math.sin(angle), FOOT.height * Math.cos(angle)];
+    add(
+      FOOT.edge + (FOOT.height - FOOT.edge) * (1 - Math.sin(angle)),
+      1 - Math.cos(angle),
+      -across / Math.hypot(across, down),
+    );
+  }
+  // Its rounded edge.
+  const radius = FOOT.edge / 2;
+  for (const angle of [...CORNER.map((a) => -a).reverse(), ...CORNER.slice(1)]) {
+    add(radius * (1 - Math.sin(angle)), 1 - (radius * (1 - Math.cos(angle))) / FOOT.spread, Math.sin(angle));
+  }
+  return result;
+}
+
+/** A slice whose outline has gone some share of the way to the oval of a foot. */
+function towardsOval(ring: Ring, share: number, lean: number): Ring {
+  const { surface, outline, thickness } = ring;
+  const top = Math.max(...outline.map(({ y }) => y));
+  const bottom = Math.min(...outline.map(({ y }) => y));
+  const wide = Math.max(...outline.map(({ x }) => x)) + FOOT.spread;
+  const high = (thickness + top - Math.min(...surface.map(({ y }) => y))) / 2 + FOOT.rise;
+  const mix = (p: number, q: number) => p + (q - p) * share;
+  return {
+    ...ring,
+    lean,
+    outline: outline.map((point, i) => {
+      // The outline runs clockwise from the surface's left edge, so the surface's middle is on top.
+      const angle = Math.PI / 2 - ((i - (surface.length - 1) / 2) / outline.length) * 2 * Math.PI;
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      const x = Math.sign(cos) * Math.abs(cos) ** (2 / FOOT.fullness);
+      const y = Math.sign(sin) * Math.abs(sin) ** (2 / FOOT.fullness);
+      const across = (Math.sign(x) * Math.abs(x) ** (FOOT.fullness - 1)) / wide;
+      const down = (Math.sign(y) * Math.abs(y) ** (FOOT.fullness - 1)) / high;
+      const size = Math.hypot(across, down);
+      const normal = { x: mix(point.normal.x, across / size), y: mix(point.normal.y, down / size) };
+      const length = Math.hypot(normal.x, normal.y);
+      return {
+        x: mix(point.x, wide * x),
+        y: mix(point.y, (top + bottom) / 2 + high * y),
+        normal: { x: normal.x / length, y: normal.y / length },
+        side: point.side,
+      };
+    }),
+  };
+}
+
 /** The outside of a band around a ribbon, without what lies hidden in the plastic. For collision. */
 export function openBand(rings: readonly Ring[]): Mesh {
   const vertices = rings.flatMap((ring) =>
@@ -95,7 +173,8 @@ export function drawnRibbon(slices: readonly Placed[]): Shape {
       const normal =
         flat ?? add(scale(turned(ring, point.normal), square), scale(ring.heading, ring.lean));
       normals.push(...Object.values(normal));
-      strip.push(point.x, along, point.side, ring.thickness);
+      // A flat end is no side at all, or the mould's line around the edges would run across it.
+      strip.push(point.x, along, flat ? 0.5 : point.side, ring.thickness);
     }
     return vertices.length / 3 - OUTLINE_POINTS;
   };

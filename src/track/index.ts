@@ -1,5 +1,16 @@
 import { MARBLE_RADIUS } from "../dimensions";
-import { type Vec3, add, dot, length, lerp, scale, subtract } from "../simulation/vector";
+import {
+  type Pose,
+  type Vec3,
+  add,
+  dot,
+  length,
+  lerp,
+  rotate,
+  scale,
+  seenFrom,
+  subtract,
+} from "../simulation/vector";
 import { type Ring, type Station, OUTLINE_POINTS, cap, place, sweep, turned, wall } from "./ribbon";
 
 export type { Station } from "./ribbon";
@@ -17,6 +28,20 @@ export interface Section {
    * station continues the same ribbon; one that starts elsewhere leaves a gap.
    */
   stations: readonly Station[];
+  /**
+   * Makes the section a moving part: a ribbon of its own that swings freely about
+   * this hinge, pushed only by gravity and the marble. Its stations describe the
+   * pose it starts in. Leave room for it to swing: it passes through fixed track.
+   */
+  hinge?: Hinge;
+}
+
+export interface Hinge {
+  at: Vec3;
+  /** The line it turns about. Angles follow the right-hand rule. */
+  axis: Vec3;
+  /** The furthest it swings each way from its starting pose, in radians. Unlimited if left out. */
+  limits?: readonly [min: number, max: number];
 }
 
 export interface Track {
@@ -36,6 +61,8 @@ export interface Piece extends Mesh {
   section: string;
   color: TrackColor;
   step: number;
+  /** Which of the track's moving parts it belongs to, if any, as an index. */
+  part: number | null;
   normals: Float32Array;
 }
 
@@ -52,13 +79,25 @@ export interface Spot {
   up: Vec3;
 }
 
-export interface BuiltTrack {
-  /** Everything the marble can touch, as one closed mesh without internal seams. */
+/** A section on a hinge. Its shape is in the maze ball's axes, in its starting pose. */
+export interface MovingPart {
+  hinge: Hinge;
   solid: Mesh;
+}
+
+export interface BuiltTrack {
+  /** Everything fixed that the marble can touch, as one closed mesh without internal seams. */
+  solid: Mesh;
+  /** The hinged sections, in playing order. */
+  parts: MovingPart[];
   /** The same surface, divided for drawing. */
   pieces: Piece[];
-  /** The nearest running surface close beneath a marble centred here, if there is one. */
-  below(marble: Vec3): Spot | null;
+  /**
+   * The nearest running surface close beneath a marble centred here, if there is
+   * one. `parts` says how each moving part has moved from its starting pose, in the
+   * maze ball's axes, as the simulation reports it; left out, they are where they start.
+   */
+  below(marble: Vec3, parts?: readonly Pose[]): Spot | null;
 }
 
 /** How far from the middle of the running surface to look for a marble. */
@@ -79,15 +118,29 @@ interface Link {
   to: Slice;
   startsRibbon: boolean;
   endsRibbon: boolean;
+  part: number | null;
 }
 
 /** Works out every shape of a track from its one description. */
 export function buildTrack(sections: readonly Section[]): BuiltTrack {
   const links = linkUp(sections);
+  const fixed = links.filter(({ part }) => part === null);
+  const hinges = sections.flatMap(({ hinge }) => hinge ?? []);
+  const moving = hinges.map((_, i) => links.filter(({ part }) => part === i));
   return {
-    solid: solidMesh(links),
+    solid: solidMesh(fixed),
+    parts: hinges.map((hinge, i) => ({ hinge, solid: solidMesh(moving[i]!) })),
     pieces: divide(links).map(drawnPiece),
-    below: (marble) => findBelow(links, marble),
+    below(marble, parts) {
+      let best = findBelow(fixed, marble);
+      moving.forEach((links, i) => {
+        const pose = parts?.[i];
+        const spot = findBelow(links, pose ? seenFrom(pose, marble) : marble);
+        if (!spot || (best && best.gap <= spot.gap)) return;
+        best = pose ? carried(spot, pose) : spot;
+      });
+      return best;
+    },
   };
 }
 
@@ -96,6 +149,7 @@ function linkUp(sections: readonly Section[]): Link[] {
   let step = 1;
   let travelled = 0;
   let previousEnd: Vec3 | undefined;
+  let parts = 0;
   for (const section of sections) {
     const rings = sweep(section.stations);
     const spans = rings.slice(1).map((ring, i) => length(subtract(ring.at, rings[i]!.at)));
@@ -107,7 +161,8 @@ function linkUp(sections: readonly Section[]): Link[] {
     };
 
     const first = section.stations[0]?.at;
-    const joined = first && previousEnd && length(subtract(first, previousEnd)) < 1e-6;
+    const part = section.hinge ? parts++ : null;
+    const joined = !section.hinge && first && previousEnd && length(subtract(first, previousEnd)) < 1e-6;
     if (joined) links.at(-1)!.endsRibbon = false;
     let from = rings[0] && slice(rings[0]);
     rings.slice(1).forEach((ring, i) => {
@@ -118,11 +173,13 @@ function linkUp(sections: readonly Section[]): Link[] {
         to,
         startsRibbon: i === 0 && !joined,
         endsRibbon: i === spans.length - 1,
+        part,
       });
       from = to;
     });
     step += section.steps;
-    previousEnd = section.stations.at(-1)?.at ?? previousEnd;
+    // Nothing joins on to a moving part.
+    previousEnd = section.hinge ? undefined : (section.stations.at(-1)?.at ?? previousEnd);
   }
   return links;
 }
@@ -194,9 +251,20 @@ function drawnPiece(links: Link[]): Piece {
     section: head.from.section.name,
     color: head.from.section.color,
     step: head.from.step,
+    part: head.part,
     vertices: new Float32Array(vertices),
     normals: new Float32Array(normals),
     indices: new Uint32Array(indices),
+  };
+}
+
+/** A spot on a moving part, taken along with it. */
+function carried(spot: Spot, { position, orientation }: Pose): Spot {
+  return {
+    ...spot,
+    at: add(rotate(orientation, spot.at), position),
+    heading: rotate(orientation, spot.heading),
+    up: rotate(orientation, spot.up),
   };
 }
 

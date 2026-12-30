@@ -10,6 +10,7 @@ import {
 import type { SimulationState } from "../simulation";
 import { conjugate, fromRotationVector, rotate, subtract } from "../simulation/vector";
 import type { Track } from "../track";
+import { createConfetti } from "./confetti";
 import { createFloorShadow } from "./floor-shadow";
 import { createMarble } from "./marble";
 import { LEVELS, createAdjuster } from "./quality";
@@ -37,6 +38,10 @@ export interface View {
   shellRadius(): number;
   /** Where the shell's centre is on screen, in CSS pixels from the middle of the canvas, y down. */
   shellCentre(): { x: number; y: number };
+  /** Let confetti fall, as when the marble has settled in the finish cup. */
+  celebrate(): void;
+  /** Take away any confetti at once, for a new start. */
+  clearConfetti(): void;
   /** How much detail is drawn at present, in words, for tuning. */
   quality(): string;
 }
@@ -73,6 +78,9 @@ export function createView(track: Track, options: ViewOptions = {}): View {
 
   const marble = createMarble();
   scene.add(marble.object);
+
+  const confetti = createConfetti(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  scene.add(confetti.object);
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 1, 500);
 
@@ -142,7 +150,7 @@ export function createView(track: Track, options: ViewOptions = {}): View {
   }
 
   function reflect() {
-    marble.reflect(renderer, scene, studio, [shell, floorShadow.object]);
+    marble.reflect(renderer, scene, studio, [shell, floorShadow.object, confetti.object]);
   }
 
   return {
@@ -175,6 +183,14 @@ export function createView(track: Track, options: ViewOptions = {}): View {
       marble.move(state.marble);
       trackModel.shadeNear(state.marble.position);
       mazeBall.updateMatrixWorld();
+      confetti.follow(state.progress, elapsed, {
+        distance,
+        tangent: Math.tan((FIELD_OF_VIEW * Math.PI) / 360),
+        aspect: camera.aspect,
+        zoom: zoom.size(),
+        shift,
+        pageAngle,
+      });
 
       // The whole state, so that anything that can move counts.
       const pose = JSON.stringify(state);
@@ -185,7 +201,8 @@ export function createView(track: Track, options: ViewOptions = {}): View {
         // Stays set until redrawn, so skipped frames catch up after the last movement.
         reflectionIsOld = true;
       }
-      adjuster.frame(elapsed, moved);
+      // A few seconds of confetti say nothing about how smoothly the game plays.
+      if (!confetti.falling()) adjuster.frame(elapsed, moved);
       framesSinceReflected++;
       if (reflectionIsOld && framesSinceReflected >= quality.reflectionInterval) {
         reflect();
@@ -198,6 +215,8 @@ export function createView(track: Track, options: ViewOptions = {}): View {
     shellRadius: () =>
       (Math.min(width, height) * FILL * zoom.size()) / 2,
     shellCentre: () => ({ x: (-shift.x * width) / 2, y: (shift.y * height) / 2 }),
+    celebrate: () => confetti.celebrate(camera.aspect),
+    clearConfetti: confetti.clear,
     quality: () => `quality ${level} of 0-${LEVELS.length - 1}, ${+pixelRatio.toFixed(2)} pixels per point`,
   };
 }

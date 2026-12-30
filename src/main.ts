@@ -38,6 +38,7 @@ async function start() {
     reset() {
       hands.level();
       simulation.reset();
+      view.clearConfetti();
     },
   });
 
@@ -54,6 +55,8 @@ async function start() {
   document.body.append(resetIcon);
   let last = performance.now();
   if (handheld) document.body.append(createStartButton());
+  // To see the confetti without finishing, add ?confetti to the address.
+  if (asked.has("confetti")) setTimeout(view.celebrate, 1000);
   const report = asked.has("debug") ? createReport(view) : null;
 
   function createStartButton() {

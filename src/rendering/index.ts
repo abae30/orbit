@@ -32,11 +32,11 @@ export interface Held {
   up: Vec3;
   /** Degrees by which the browser has turned the page on the screen. */
   pageAngle: number;
-  /** Where the player has moved the viewpoint to. */
-  orbit: { around: number; over: number; roll: number };
+  /** Radians by which the player has gone around: the scene is turned this far about the vertical. */
+  around: number;
 }
 
-const UPRIGHT: Held = { up: { x: 0, y: 1, z: 0 }, pageAngle: 0, orbit: { around: 0, over: 0, roll: 0 } };
+const UPRIGHT: Held = { up: { x: 0, y: 1, z: 0 }, pageAngle: 0, around: 0 };
 
 export interface View {
   canvas: HTMLCanvasElement;
@@ -142,26 +142,25 @@ export function createView(track: Track): View {
 
   return {
     canvas,
-    draw(screenState, elapsed, { up, pageAngle, orbit } = UPRIGHT) {
+    draw(screenState, elapsed, { up, pageAngle, around } = UPRIGHT) {
       fit();
       // The scene is laid out in the room, so its light and floor stay put while
       // the camera and the maze ball are carried around together by the phone.
       const toRoom = conjugate(fromUpTo(up));
       // Going around the maze ball takes the studio along, so that it is well lit
-      // against white from every side. Going over or under it does not.
-      const around = fromRotationVector({ x: 0, y: orbit.around, z: 0 });
-      const eye = multiply(fromRotationVector({ x: -orbit.over, y: 0, z: 0 }), toRoom);
-      const state = inRoom(screenState, multiply(around, toRoom));
-      const page = fromRotationVector({ x: 0, y: 0, z: (-pageAngle * Math.PI) / 180 - orbit.roll });
-      camera.quaternion.copy(multiply(eye, page));
-      camera.position.copy(rotate(eye, { x: 0, y: 0, z: distance }));
+      // against white from every side.
+      const sideways = fromRotationVector({ x: 0, y: around, z: 0 });
+      const state = inRoom(screenState, multiply(sideways, toRoom));
+      const page = fromRotationVector({ x: 0, y: 0, z: (-pageAngle * Math.PI) / 180 });
+      camera.quaternion.copy(multiply(toRoom, page));
+      camera.position.copy(rotate(toRoom, { x: 0, y: 0, z: distance }));
       zoom.ease(elapsed);
       if (camera.zoom !== zoom.size()) {
         camera.zoom = zoom.size();
         camera.updateProjectionMatrix();
       }
       // Where the marble would be with the maze ball in the middle of the window.
-      const seen = rotate(conjugate(multiply(eye, page)), subtract(state.marble.position, camera.position));
+      const seen = rotate(conjugate(multiply(toRoom, page)), subtract(state.marble.position, camera.position));
       const reach = (-seen.z * Math.tan((FIELD_OF_VIEW * Math.PI) / 360)) / zoom.size();
       shift = framing.follow(
         { x: seen.x / (reach * camera.aspect), y: seen.y / reach },

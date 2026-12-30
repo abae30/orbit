@@ -27,7 +27,7 @@ async function start() {
   let motion: Motion | null = null;
   const perspective = createPerspective();
   const pageAngle = () => (motion ? (screen.orientation?.angle ?? 0) : 0);
-  const held = (): Held | undefined => motion ? { up: motion.up, pageAngle: pageAngle(), orbit: perspective.orbit() } : undefined;
+  const held = (): Held | undefined => motion ? { up: motion.up, pageAngle: pageAngle(), around: perspective.around() } : undefined;
   /** From the page's axes to the phone's, which differ once the browser turns the page. */
   const toPhone = (v: Vec3) =>
     rotate(fromRotationVector({ x: 0, y: 0, z: (-pageAngle() * Math.PI) / 180 }), v);
@@ -40,10 +40,8 @@ async function start() {
       if (!motion) return null;
       const { up } = motion;
       return (right, down, turned) => {
-        // Screen y points down.
-        const drag = toPhone({ x: right, y: -down, z: 0 });
-        perspective.look(drag.x, -drag.y, up);
-        perspective.roll(turned);
+        perspective.drag(toPhone({ x: right, y: -down, z: 0 }).x);
+        perspective.twist(turned, up);
       };
     },
   );

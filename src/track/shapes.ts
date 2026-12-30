@@ -209,6 +209,8 @@ const SPARING = {
   along: 0.005,
   /** What `along` is for a support: nothing there is long and evenly curved enough to show a corner. */
   support: 0.009,
+  /** And for trim, which is thin and tightly curved, so that much of it is a pixel or two. */
+  trim: 0.016,
   /** Radians by which its blended normal may be off, across a slice. More, and highlights change their shape. */
   gloss: 0.05,
   /** Most that the surface turns between neighbouring points, in radians: across, and along. */
@@ -288,7 +290,7 @@ function drawnPoints({ outline }: Ring, tolerance: number): DrawnPoint[] {
 }
 
 /** The slices of a ribbon that are enough to draw it, always with its first and last. */
-export function drawnSlices(given: readonly Placed[], prints: readonly Stretch[], support = false): Placed[] {
+export function drawnSlices(given: readonly Placed[], prints: readonly Stretch[], coarse?: Drawing["coarse"]): Placed[] {
   const slices = given.flatMap((slice, i): Placed[] => {
     const next = given[i + 1];
     if (!next || slice.ring.lean !== 0 || next.ring.lean !== 0) return [slice];
@@ -299,7 +301,7 @@ export function drawnSlices(given: readonly Placed[], prints: readonly Stretch[]
         : { ring: curvedBetween(slice.ring, next.ring, t), along: slice.along + (next.along - slice.along) * t };
     });
   });
-  const tolerance = support ? SPARING.support : SPARING.along;
+  const tolerance = SPARING[coarse ?? "along"];
   // Plain numbers, three for each point: a long track has half a million of these.
   const known = slices.map(({ ring }) => {
     const points = new Float64Array(3 * OUTLINE_POINTS);
@@ -379,7 +381,8 @@ export interface Drawing {
   closed: readonly [start: boolean, finish: boolean];
   /** Leaves out the faces that have this at all their corners. */
   hides?: (point: OutlinePoint) => boolean;
-  support?: boolean;
+  /** What it is, if no part of the route: that can do with fewer slices. */
+  coarse?: "support" | "trim";
   /** Where something is printed on it, from and to so many centimetres along. */
   print?: Stretch;
   /**
@@ -417,7 +420,7 @@ export function drawnRibbon(slices: readonly Placed[], drawing: Drawing): Shape 
     });
     return half && !flat ? row : [...row, { at: OUTLINE_POINTS, vertex: row[0]!.vertex }];
   };
-  const kept = half ? slices : drawnSlices(slices, print ? [print] : [], drawing.support);
+  const kept = half ? slices : drawnSlices(slices, print ? [print] : [], drawing.coarse);
   let before = addRow(kept[0]!);
   for (const slice of kept.slice(1)) {
     const row = addRow(slice);
@@ -451,7 +454,7 @@ const AROUND = 28;
  * other as pairs of distance along the axis and radius, and must start and end on
  * the axis. Points twice in a row make a sharp corner.
  */
-export function turnedSolid(at: Vec3, axis: Vec3, profile: readonly (readonly [number, number])[]): Shape {
+export function turnedSolid(at: Vec3, axis: Vec3, profile: readonly (readonly [number, number])[], sides = AROUND): Shape {
   const along = unit(axis);
   const across = unit(cross(along, Math.abs(along.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 }));
   const other = cross(along, across);
@@ -463,17 +466,17 @@ export function turnedSolid(at: Vec3, axis: Vec3, profile: readonly (readonly [n
     const [d0, r0] = profile[Math.max(0, i - 1)]!;
     const [d1, r1] = profile[Math.min(profile.length - 1, i + 1)]!;
     const size = Math.hypot(d1 - d0, r1 - r0) || 1;
-    for (let j = 0; j < AROUND; j++) {
-      const angle = (2 * Math.PI * j) / AROUND;
+    for (let j = 0; j < sides; j++) {
+      const angle = (2 * Math.PI * j) / sides;
       const out = add(scale(across, Math.cos(angle)), scale(other, Math.sin(angle)));
       vertices.push(...Object.values(add(at, add(scale(along, distance), scale(out, radius)))));
       const normal = add(scale(out, (d1 - d0) / size), scale(along, -(r1 - r0) / size));
       normals.push(...Object.values(normal));
       strip.push(0, distance, 0, 2 * radius);
       if (i === 0) continue;
-      const a = i * AROUND + j;
-      const b = i * AROUND + ((j + 1) % AROUND);
-      indices.push(a - AROUND, a, b - AROUND, b - AROUND, a, b);
+      const a = i * sides + j;
+      const b = i * sides + ((j + 1) % sides);
+      indices.push(a - sides, a, b - sides, b - sides, a, b);
     }
   });
   return {

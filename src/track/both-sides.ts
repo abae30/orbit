@@ -1,6 +1,7 @@
 import { MARBLE_RADIUS, SHELL_RADIUS } from "../dimensions";
 import { type Vec3, add, cross, dot, fromRotationVector, length, rotate, scale, subtract, unit } from "../simulation/vector";
 import { type Edges, type Section, type Station, type Support, type TrackColor, backOf } from "./index";
+import type { Obstacle } from "./obstacles";
 import { THICKNESS } from "./ribbon";
 
 /**
@@ -36,12 +37,6 @@ function from({ at, ahead, up, right }: Frame, x: number, y: number, z = 0): Vec
 }
 
 const edgesOf = ({ rim, rims = [rim, rim] }: Station): Edges => rims;
-
-/** What a builder makes, in playing order, and where to go on from: the last running surface's end. */
-export interface Built {
-  sections: Section[];
-  end: Station;
-}
 
 interface Look {
   /** Starts the names of its sections. */
@@ -149,7 +144,7 @@ export interface EndFlip extends Look {
  * - Harder: a shorter tray (`under`), or a lower wall (`stop`) or `lip`, which a hasty marble overshoots,
  *   and lower or narrower edges. Tipping the end up instead of rolling over throws the marble out.
  */
-export function endFlip(start: Station, options: EndFlip): Built {
+export function endFlip(start: Station, options: EndFlip): Obstacle {
   const { name, color, length: long = 6, steps = [2, 1, 2], rim = 0.35, under = 2.8, stop = 0.35, lip = 0.25 } = options;
   const { ahead, up } = frameOf(start);
   const at = (x: number): Station => ({
@@ -213,7 +208,7 @@ export interface EdgeFlip extends Look {
  * - Harder: a shorter `opening`, a lower `stop`, lower edges. A marble that rolls past the
  *   opening finds bare ribbon, or its end.
  */
-export function edgeFlip(start: Station, options: EdgeFlip): Built {
+export function edgeFlip(start: Station, options: EdgeFlip): Obstacle {
   const { name, color, side, onwards = true, before = 3, after = 4, opening = 2.6, rim = 0.35, stop = 0.35 } = options;
   const { ahead, up, right } = frameOf(start);
   const sign = side === "right" ? 1 : -1;
@@ -266,6 +261,7 @@ export function edgeFlip(start: Station, options: EdgeFlip): Built {
     name: `${name} beyond`,
     color,
     steps: 0,
+    bare: true,
     stations: [at(before + opening, open), at(before + opening + shoulder, whole), at(before + opening + after, whole)],
   };
   const stepsBack = Math.max(1, Math.round((onwards ? after : before) / 3));
@@ -350,7 +346,7 @@ export interface WallRun extends Look {
  * - Harder: a lower `ledge`, a narrower ribbon, a shorter `rise`, more `length`, or a `bend`,
  *   which above 0 presses the marble into the corner and below 0 flings it off the open side.
  */
-export function wallRun(start: Station, options: WallRun): Built {
+export function wallRun(start: Station, options: WallRun): Obstacle {
   const { name, color, side, length: long = 7, rise = 4.5, steps = 5, ledge = 0.6, lean = 90, bend = 0 } = options;
   const sign = side === "right" ? 1 : -1;
   const one: Edges = sign > 0 ? [0, ledge] : [ledge, 0];
@@ -402,7 +398,7 @@ export interface Twist extends Look {
  * - Harder: a shorter `length`, for the maze ball must then turn faster, a lower `rim` or a
  *   wider ribbon. At 9 cm and 6 cm/s it asks for up to 150 degrees a second.
  */
-export function twist(start: Station, options: Twist): Built {
+export function twist(start: Station, options: Twist): Obstacle {
   const { name, color, way, length: long = 9, by = 180, steps = 3, rim = 0.45, width = 1.5 } = options;
   const edges: Edges = [rim, rim];
   const stations = twisting(start, long, way === "right" ? by : -by, edges, { back: edges, width });

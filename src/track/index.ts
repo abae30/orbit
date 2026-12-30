@@ -13,7 +13,9 @@ import {
   subtract,
   unit,
 } from "../simulation/vector";
+import { type Bowl, type BowlLook, buildBowl } from "./bowl";
 import { type Edges, type OutlinePoint, type Ring, type Station, THICKNESS, behind, between, sweep, swollen } from "./ribbon";
+import { type Rods, runningOnRods, twoRods } from "./rods";
 import {
   type Mesh,
   type Placed,
@@ -31,7 +33,9 @@ import {
   turnedSolid,
 } from "./shapes";
 
+export type { Bowl } from "./bowl";
 export type { Edges, Station } from "./ribbon";
+export type { Rods } from "./rods";
 export type { Mesh } from "./shapes";
 
 export type TrackColor = "coral" | "teal" | "marigold" | "off-white";
@@ -41,8 +45,8 @@ export interface Section {
   name: string;
   color: TrackColor;
   /**
-   * How many steps it covers, sharing its length equally. With none, its running
-   * surface is bare plastic: solid, but no part of the route, though its back may be.
+   * How many steps it covers, sharing its length equally. With 0 it belongs to the
+   * step before it, and wears no number.
    */
   steps: number;
   /**
@@ -50,6 +54,11 @@ export interface Section {
    * station continues the same ribbon; one that starts elsewhere leaves a gap.
    */
   stations: readonly Station[];
+  /**
+   * Its running surface is plain plastic, no part of the route, though its back may be.
+   * Lying on it is a fall. Give it 0 steps.
+   */
+  bare?: boolean;
   /**
    * Makes the section the back of another one's ribbon, for a marble to run along
    * once the maze ball is turned over. It adds no plastic. Make it with `backOf`.
@@ -61,8 +70,22 @@ export interface Section {
    * pose it starts in. Leave room for it to swing: it passes through fixed track.
    */
   hinge?: Hinge;
+  /** Parts that swing over or beside it and are no part of the route, such as a gate. */
+  flaps?: readonly Flap[];
+  /**
+   * What the marble runs on, when that is not a ribbon. Nothing joins on to it, so
+   * let its ends reach into its neighbours' plastic. Not for a moving part.
+   */
+  form?: Rods | Bowl;
+  /**
+   * Ribbons moulded on to it that are no part of the route, such as the hoops of a
+   * tunnel. They are solid. Their ends are not rounded, so sink them into something.
+   */
+  trim?: readonly (readonly Station[])[];
   /** Its ribbon starts as a tongue that lies against the shell, with a round tip instead of a square end. */
   tongue?: boolean;
+  /** Its start lies hidden in other plastic, so it is left square, which takes fewer triangles than rounding it off. */
+  tucked?: boolean;
   /** What holds it in the shell. They are solid to the marble but no part of the route. */
   supports?: readonly Support[];
   /** Marks the cup that ends the track. The marble finishes by settling in it. */
@@ -94,10 +117,27 @@ export interface Hinge {
   /** The furthest it swings each way from its starting pose, in radians. Unlimited if left out. */
   limits?: readonly [min: number, max: number];
   /**
+   * Friction on the axle: the share of its swinging speed lost per second. A part
+   * that hangs well below its axle needs some, or it swings to and fro for ages.
+   */
+  drag?: number;
+  /**
    * Shows what it turns on: on each side, a round boss on the section from `from`
    * centimetres off the hinge's middle, and a steel pin from it out to `to`.
    */
-  axle?: { from: number; to: number };
+  axle?: {
+    from: number;
+    to: number;
+    /** Drawn with half the triangles, which shows only at the closest zoom. */
+    light?: boolean;
+  };
+  /** Ribbons that swing with it but are no part of the route, such as the arms it hangs by. */
+  bars?: readonly (readonly Station[])[];
+}
+
+/** A moving part made of its hinge's bars alone. */
+export interface Flap extends Hinge {
+  color: TrackColor;
 }
 
 export interface Track {
@@ -113,7 +153,7 @@ export interface Track {
 export interface Piece extends Shape {
   section: string;
   /** What it is, unless it is a length of the track itself. */
-  fitting: "joint" | "support" | "axle" | null;
+  fitting: "joint" | "support" | "axle" | "trim" | "bar" | null;
   color: TrackColor | "steel";
   step: number;
   /** Which of the track's moving parts it belongs to, if any, as an index. */
@@ -156,7 +196,7 @@ export interface Spot {
   up: Vec3;
 }
 
-/** A section on a hinge. Its shape is in the maze ball's axes, in its starting pose. */
+/** A section on a hinge, or a flap. Its shape is in the maze ball's axes, in its starting pose. */
 export interface MovingPart {
   hinge: Hinge;
   solid: Mesh;
@@ -165,7 +205,7 @@ export interface MovingPart {
 export interface BuiltTrack {
   /** Everything fixed that the marble can touch. The route in it has no internal seams. */
   solid: Mesh;
-  /** The hinged sections, in playing order. */
+  /** The hinged sections and the flaps, in playing order. */
   parts: MovingPart[];
   /** The same surface, divided for drawing. */
   pieces: Piece[];
@@ -198,6 +238,8 @@ const CLASP = { before: 0.3, after: 0.3, thickness: 0.085 };
 const SUPPORT_SPACING = 0.15;
 const PIN_RADIUS = 0.13;
 const BOSS_RADIUS = 0.25;
+/** The roundness of an axle that is to be light. */
+const LIGHT = { corner: [CORNER[0]!, CORNER.at(-1)!], sides: 16 };
 
 interface Slice {
   ring: Ring;
@@ -235,40 +277,70 @@ export function buildTrack(sections: readonly Section[]): BuiltTrack {
 }
 
 function build(sections: readonly Section[]): BuiltTrack {
-  const links = linkUp(sections);
+  const { links, starts } = linkUp(sections);
   const ribbon = links.filter(({ behind }) => !behind);
   const fixed = ribbon.filter(({ part }) => part === null);
-  const hinges = sections.flatMap(({ hinge }) => hinge ?? []);
+  const hinges = sections.flatMap(({ hinge, flaps = [] }): Hinge[] => (hinge ? [hinge, ...flaps] : [...flaps]));
   const moving = hinges.map((_, i) => ribbon.filter(({ part }) => part === i));
 
   const pieces: Piece[] = [];
   const fittings: { part: number | null; solid: Mesh }[] = [];
+  let hinged = 0;
+  const bowls: BowlLook[] = [];
   for (const section of sections) {
+    if (section.hinge) hinged++;
+    const firstFlap = hinged;
+    hinged += section.flaps?.length ?? 0;
     const own = links.filter(({ from }) => from.section === section);
-    if (own.length === 0) continue;
     const backs = links.filter(({ behind }) => behind?.from.section === section);
+    const start = starts.get(section)!;
+    if (section.form?.kind === "bowl") {
+      const { solid, drawn, number, look } = buildBowl(section.stations[0]!, section.form);
+      bowls.push((marble) => {
+        const spot = look(marble);
+        return spot && { ...spot, step: start.step, travelled: start.travelled + spot.travelled };
+      });
+      fittings.push({ part: null, solid });
+      pieces.push({
+        ...drawn,
+        section: section.name,
+        fitting: null,
+        color: section.color,
+        step: start.step,
+        part: null,
+        number: section.steps > 0 ? { value: start.step, ...number } : null,
+        seams: [false, false],
+      });
+    } else if (own.length === 0) continue;
     // The back of a ribbon is drawn along with its front.
-    if (backs.length > 0) pieces.push(...drawnFaces(own, backs));
+    else if (backs.length > 0) pieces.push(...drawnFaces(own, backs));
     else if (!section.behind) pieces.push(...drawnTrack(own));
-    for (const { solid, ...piece } of fittingsOf(section, own, fixed)) {
+    for (const { solid, ...piece } of fittingsOf(section, start.step, own, fixed, firstFlap)) {
       pieces.push(...piece.drawn);
       fittings.push({ part: piece.part, solid });
     }
   }
   const solidMesh = (links: readonly Link[], part: number | null) =>
     together([
-      ...ribbons(links).map((ribbon) => solidRibbon([ribbon[0]!.from, ...ribbon.map(({ to }) => to)].map(({ ring }) => ring))),
+      ...ribbons(links).flatMap((ribbon) => {
+        const rings = [ribbon[0]!.from, ...ribbon.map(({ to }) => to)].map(({ ring }) => ring);
+        return strandsOf(ribbon[0]!.from.section, rings).map(solidRibbon);
+      }),
       ...fittings.filter((fitting) => fitting.part === part).map(({ solid }) => solid),
     ]);
-  const route = links.filter(({ from }) => from.section.steps > 0);
+  const route = links.filter(({ from }) => !from.section.bare);
   const lookBelow = finder(route.filter(({ part }) => part === null));
   const lookBelowPart = hinges.map((_, i) => finder(route.filter(({ part }) => part === i)));
   return {
     solid: solidMesh(fixed, null),
     parts: hinges.map((hinge, i) => ({ hinge, solid: solidMesh(moving[i]!, i) })),
     pieces,
-    below(marble, parts, past) {
+    below(marble, parts, past = -Infinity) {
       let best = lookBelow(marble, past);
+      for (const look of bowls) {
+        const spot = look(marble);
+        if (spot && spot.travelled > past && !(best && best.gap <= spot.gap)) best = { ...spot, finish: false };
+      }
       lookBelowPart.forEach((look, i) => {
         const pose = parts?.[i];
         const spot = look(pose ? seenFrom(pose, marble) : marble, past);
@@ -280,17 +352,24 @@ function build(sections: readonly Section[]): BuiltTrack {
   };
 }
 
-/** Whether a section carries on the ribbon of the one before it. Nothing joins on to a moving part. */
+/** The closed shapes that a section's slices make up: the ribbon itself, or two rods. */
+function strandsOf({ form }: Section, rings: readonly Ring[]): Ring[][] {
+  return form?.kind === "rods" ? twoRods(rings, form) : [[...rings]];
+}
+
+/** Whether a section carries on the ribbon of the one before it. Nothing joins on to a moving part, a bowl or rods. */
 function joins(section: Section | undefined, previous: Section | undefined): boolean {
-  if (!section || !previous || section.hinge || previous.hinge) return false;
+  if (!section || !previous || section.hinge || previous.hinge || section.form || previous.form) return false;
   if (section.behind || previous.behind) return false;
   const start = section.stations[0]?.at;
   const end = previous.stations.at(-1)?.at;
   return !!start && !!end && length(subtract(start, end)) < 1e-6;
 }
 
-function linkUp(sections: readonly Section[]): Link[] {
+function linkUp(sections: readonly Section[]) {
   const links: Link[] = [];
+  /** The step each section begins with, and how far along the track it begins. */
+  const starts = new Map<Section, { step: number; travelled: number }>();
   let step = 1;
   let travelled = 0;
   let along = 0;
@@ -298,26 +377,30 @@ function linkUp(sections: readonly Section[]): Link[] {
   sections.forEach((section, index) => {
     const joined = joins(section, sections[index - 1]);
     const goesOn = joins(sections[index + 1], section);
-    const { behind: back } = section;
+    const { behind: back, form } = section;
     const fronts = back ? links.filter(({ from }) => from.section === back.front) : [];
     if (back && fronts.length === 0) throw new Error(`${section.name} must come after the section it is behind`);
+    if (back?.front.form) throw new Error(`${section.name} can only be behind a ribbon`);
     if (back?.backwards) fronts.reverse();
     for (const front of fronts) front.twoFaced = true;
-    const rings = back ? ringsBehind(fronts, back.backwards) : sweep(section.stations);
+    const swept = back ? ringsBehind(fronts, back.backwards) : sweep(section.stations);
+    const rings = form?.kind === "rods" ? swept.map((ring) => runningOnRods(ring, form)) : swept;
     const spans = rings.slice(1).map((ring, i) => length(subtract(ring.at, rings[i]!.at)));
     const total = spans.reduce((sum, span) => sum + span, 0);
     const start = travelled;
+    starts.set(section, { step: section.steps === 0 ? step - 1 : step, travelled });
+    if (form?.kind === "bowl") travelled += form.length;
     const slice = (ring: Ring): Slice => {
       const share = Math.floor(((travelled - start) / total) * section.steps);
-      // Bare plastic counts as the step before it.
-      return { ring, section, travelled, along, step: step + Math.min(section.steps - 1, share) };
+      const within = section.steps === 0 ? -1 : Math.min(section.steps - 1, share);
+      return { ring, section, travelled, along, step: step + within };
     };
 
     const part = back ? fronts[0]!.part : section.hinge ? parts++ : null;
     let from = rings[0] && slice(rings[0]);
     rings.slice(1).forEach((ring, i) => {
       along += spans[i]!;
-      if (section.steps > 0) travelled += spans[i]!;
+      if (!section.bare) travelled += spans[i]!;
       const to = slice(ring);
       links.push({
         from: from!,
@@ -330,9 +413,10 @@ function linkUp(sections: readonly Section[]): Link[] {
       });
       from = to;
     });
+    parts += section.flaps?.length ?? 0;
     step += section.steps;
   });
-  return links;
+  return { links, starts };
 }
 
 /** The slices of a ribbon as a marble on its back meets them, given its links in that order. */
@@ -358,36 +442,42 @@ function drawnTrack(links: readonly Link[]): Piece[] {
     if (runs.at(-1)?.[0]!.from.step === link.from.step) runs.at(-1)!.push(link);
     else runs.push([link]);
   }
-  return runs.map((run, i): Piece => {
+  return runs.flatMap((run, i): Piece[] => {
     const start = run[0]!.from;
     const { section, step } = start;
     const startsRibbon = run[0]!.startsRibbon;
     const endsRibbon = run.at(-1)!.endsRibbon;
-    const { print, ...number } = numbered(links, start);
-    let slices = [start, ...run.map((link) => link.to)].map(
-      ({ ring, along }): Placed => ({ ring, along: along - start.along }),
-    );
-    if (startsRibbon) slices = section.tongue ? tongued(slices) : rounded(slices);
-    if (endsRibbon) slices = rounded(slices, true);
-    return {
-      ...drawnRibbon(slices, { closed: [startsRibbon, endsRibbon], ...(section.steps > 0 && { print }) }),
+    const numbered = section.steps > 0 && !section.form;
+    const { print, ...number } = numberOn(links, start, run.at(-1)!.to);
+    const own = [start, ...run.map((link) => link.to)];
+    const strands = strandsOf(section, own.map(({ ring }) => ring)).map((rings) => {
+      let slices = rings.map((ring, j): Placed => ({ ring, along: own[j]!.along - start.along }));
+      if (startsRibbon) slices = section.tongue ? tongued(slices) : section.tucked ? slices : rounded(slices);
+      if (endsRibbon) slices = rounded(slices, true);
+      return slices;
+    });
+    return strands.map((slices) => ({
+      ...drawnRibbon(slices, { closed: [startsRibbon, endsRibbon], ...(numbered && { print }) }),
       section: section.name,
       fitting: null,
       color: section.color,
       step,
       part: run[0]!.part,
-      number: section.steps > 0 ? number : null,
+      number: numbered ? number : null,
       seams: [i === 0 && !startsRibbon, i + 1 === runs.length && !endsRibbon],
-    };
+    }));
   });
 }
 
-/** The number of a step that starts at a slice, and the stretch of the step that it takes up. */
-function numbered(links: readonly Link[], { along: from, step }: Slice): StepNumber & { print: Stretch } {
+/** The number of a step that runs from one slice to another, and the stretch of the step that it takes up. */
+function numberOn(links: readonly Link[], { along: from, step }: Slice, { along: to }: Slice): StepNumber & { print: Stretch } {
   const width = sliceAt(links, from + NUMBER_AT).outline.reduce((most, { x }) => Math.max(most, 2 * x), 0);
-  const size = Math.min(NUMBER_SIZE.most, NUMBER_SIZE.share * width);
+  const long = to - from;
+  let size = Math.min(NUMBER_SIZE.most, NUMBER_SIZE.share * width);
+  if (NUMBER_FROM + numberWidth(step) * size > long) size = (long - NUMBER_FROM) / numberWidth(step);
   const reach = (numberWidth(step) / 2) * size;
-  const along = Math.max(NUMBER_AT, NUMBER_FROM + reach);
+  // A step too short for that has its number in the middle.
+  const along = Math.min(Math.max(NUMBER_AT, NUMBER_FROM + reach), Math.max(long - reach - NUMBER_FROM / 2, long / 2));
   return { value: step, along, size, print: [along - reach, along + reach] };
 }
 
@@ -420,7 +510,12 @@ function drawnFaces(fronts: readonly Link[], backs: readonly Link[]): Piece[] {
   const starts = (links: readonly Link[]) =>
     links.filter((link, i) => i === 0 || links[i - 1]!.from.step !== link.from.step).map(({ from }) => from);
   const numbersOn = (links: readonly Link[]) =>
-    new Map(starts(links).map((start) => [start.step, { start, ...numbered(links, start) }]));
+    new Map(
+      starts(links).map((start, i, all) => [
+        start.step,
+        { start, ...numberOn(links, start, all[i + 1] ?? links.at(-1)!.to) },
+      ]),
+    );
   const frontNumbers = numbersOn(fronts);
   const backNumbers = numbersOn(backs);
   const prints: Stretch[] = [];
@@ -483,10 +578,9 @@ interface Fitting {
   drawn: Piece[];
 }
 
-/** Everything on a section besides its ribbon: the joint at its start, its supports and its axle. */
-function fittingsOf(section: Section, own: readonly Link[], fixed: readonly Link[]): Fitting[] {
-  const { step } = own[0]!.from;
-  const part = own[0]!.part;
+/** Everything on a section besides its ribbon: the joint at its start, its trim, its supports and what swings on hinges. */
+function fittingsOf(section: Section, step: number, own: readonly Link[], fixed: readonly Link[], firstFlap: number): Fitting[] {
+  const part = own[0]?.part ?? null;
   const fittings: Fitting[] = [];
   const add = (
     fitting: NonNullable<Piece["fitting"]>,
@@ -521,46 +615,65 @@ function fittingsOf(section: Section, own: readonly Link[], fixed: readonly Link
     add(fitting, color, part, solid, [drawnRibbon(slices, { closed: [false, false], hides: (point) => side(point) > 0.8 })]);
   };
 
-  if (part === null && !own[0]!.startsRibbon) {
-    addBand("joint", section.color, fixed, own[0]!.from.along, JOINT);
+  if (part === null && own[0] && !own[0].startsRibbon) {
+    addBand("joint", section.color, fixed, own[0].from.along, JOINT);
+  }
+  for (const stations of section.trim ?? []) {
+    const slices = spaced(sweep(stations));
+    const solid = solidRibbon(slices.map(({ ring }) => ring));
+    add("trim", section.color, part, solid, [drawnRibbon(slices, { closed: [false, false], coarse: "trim" })]);
   }
   for (const { stations, grips, sunk = 0, stands } of section.supports ?? []) {
-    // Nothing rolls along it, so it can do without the track's finest slices.
-    const slices: Placed[] = [];
-    const rings = sweep(stations);
-    rings.forEach((ring, i) => {
-      const last = slices.at(-1);
-      const gap = last ? length(subtract(ring.at, last.ring.at)) : 0;
-      if (!last || gap > SUPPORT_SPACING || i === rings.length - 1) slices.push({ ring, along: (last?.along ?? 0) + gap });
-    });
+    const slices = spaced(sweep(stations));
     // The marble cannot reach where the foot spreads, so only the drawing has it.
     const drawn = stands ? footed(slices) : slices;
     // What is sunk into the track would press on a marble rolling over it.
     const shown = slices.filter(({ along }) => along >= sunk).map(({ ring }) => ring);
-    add("support", "off-white", null, solidRibbon(shown), [drawnRibbon(drawn, { closed: [sunk === 0, true], support: true })]);
-    if (!grips) continue;
+    add("support", "off-white", null, solidRibbon(shown), [drawnRibbon(drawn, { closed: [sunk === 0, true], coarse: "support" })]);
+    if (!grips || own.length === 0) continue;
     const away = ({ from }: Link) => length(subtract(from.ring.at, grips.at));
     const nearest = own.reduce((best, link) => (away(link) < away(best) ? link : best));
     addBand("support", "off-white", own, nearest.from.along, CLASP);
   }
-  if (section.hinge?.axle) {
-    const { at, axis, axle } = section.hinge;
-    for (const side of [1, -1]) {
-      const boss = turnedSolid(at, scale(axis, side), knob(axle.from, axle.from + 0.36, BOSS_RADIUS, 0.05));
-      add("axle", section.color, part, boss, [boss]);
-      const pin = turnedSolid(at, scale(axis, side), [
-        ...knob(axle.from + 0.2, axle.to - 0.1, PIN_RADIUS, 0.02).slice(0, -2),
-        ...knob(axle.to - 0.12, axle.to, PIN_RADIUS * 1.55, 0.05).slice(1),
+  const addHinge = ({ at, axis, axle, bars = [] }: Hinge, color: TrackColor, part: number | null) => {
+    for (const stations of bars) {
+      const slices = spaced(sweep(stations));
+      add("bar", color, part, solidRibbon(slices.map(({ ring }) => ring)), [
+        drawnRibbon(rounded(rounded(slices), true), { closed: [true, true], coarse: "support" }),
       ]);
+    }
+    if (!axle) return;
+    const corner = axle.light ? LIGHT.corner : CORNER;
+    const sides = axle.light ? LIGHT.sides : undefined;
+    for (const side of [1, -1]) {
+      const boss = turnedSolid(at, scale(axis, side), knob(axle.from, axle.from + 0.36, BOSS_RADIUS, 0.05, corner), sides);
+      add("axle", color, part, boss, [boss]);
+      const pin = turnedSolid(at, scale(axis, side), [
+        ...knob(axle.from + 0.2, axle.to - 0.1, PIN_RADIUS, 0.02, corner).slice(0, -2),
+        ...knob(axle.to - 0.12, axle.to, PIN_RADIUS * 1.55, 0.05, corner).slice(1),
+      ], sides);
       add("axle", "steel", null, pin, [pin]);
     }
-  }
+  };
+  if (section.hinge) addHinge(section.hinge, section.color, part);
+  section.flaps?.forEach((flap, i) => addHinge(flap, flap.color, firstFlap + i));
   return fittings;
 }
 
+/** Slices of something nothing rolls along, so that can do without the track's finest ones. */
+function spaced(rings: readonly Ring[]): Placed[] {
+  const slices: Placed[] = [];
+  rings.forEach((ring, i) => {
+    const last = slices.at(-1);
+    const gap = last ? length(subtract(ring.at, last.ring.at)) : 0;
+    if (!last || gap > SUPPORT_SPACING || i === rings.length - 1) slices.push({ ring, along: (last?.along ?? 0) + gap });
+  });
+  return slices;
+}
+
 /** The profile of a round bar with rounded corners. */
-function knob(from: number, to: number, radius: number, corner: number): [number, number][] {
-  const start = CORNER.map((a): [number, number] => [
+function knob(from: number, to: number, radius: number, corner: number, angles = CORNER): [number, number][] {
+  const start = angles.map((a): [number, number] => [
     from + corner * (1 - Math.sin(a)),
     radius - corner * (1 - Math.cos(a)),
   ]);

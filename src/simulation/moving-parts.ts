@@ -1,6 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
-import type { MovingPart } from "../track";
-import { type Pose, conjugate, multiply, seenFrom } from "./vector";
+import type { Hinge, MovingPart } from "../track";
+import { type Pose, conjugate, cross, length, multiply, rotate, seenFrom, subtract, unit } from "./vector";
 
 /** Grams per cubic centimetre. */
 const PLASTIC_DENSITY = 1.1;
@@ -9,7 +9,7 @@ const HINGE_DAMPING = 2;
 
 /**
  * The parts of the track that swing on hinges. Each is a loose body held to the
- * maze ball by its hinge alone, with no motor or spring, so only gravity, the
+ * maze ball by its hinge alone, with nothing to drive it, so only gravity, the
  * marble and the maze ball's own motion move it.
  */
 export function createMovingParts(
@@ -52,6 +52,11 @@ export function createMovingParts(
     // The hinge's limits stop it, not the track or the shell.
     joint.setContactsEnabled(false);
     if (hinge.limits) joint.setLimits(...hinge.limits);
+    if (hinge.drag) {
+      // A motor told to stand still can only slow the swing, in proportion to its speed.
+      joint.configureMotorModel(RAPIER.MotorModel.ForceBased);
+      joint.configureMotorVelocity(0, hinge.drag * swingingInertia(body, hinge));
+    }
     return body;
   });
 
@@ -66,4 +71,15 @@ export function createMovingParts(
       }));
     },
   };
+}
+
+/** How hard a part is to turn about its hinge: about its own middle, and more for hanging away from the axle. */
+function swingingInertia(body: RAPIER.RigidBody, hinge: Hinge): number {
+  body.recomputeMassPropertiesFromColliders();
+  const axis = unit(hinge.axis);
+  const own = rotate(conjugate(body.principalInertiaLocalFrame()), axis);
+  const inertia = body.principalInertia();
+  const aboutItsMiddle = inertia.x * own.x ** 2 + inertia.y * own.y ** 2 + inertia.z * own.z ** 2;
+  const arm = length(cross(axis, subtract(body.localCom(), hinge.at)));
+  return aboutItsMiddle + body.mass() * arm ** 2;
 }

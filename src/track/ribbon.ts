@@ -14,9 +14,20 @@ export interface Station {
   width: number;
   /** How far the edges curl up above the middle. */
   rim: number;
+  /** How far each edge curls up, where the two differ. Takes the place of `rim`. */
+  rims?: Edges;
+  /**
+   * How far each edge also curls away on the underside, which makes a channel of that
+   * too, for a marble to run in once the maze ball is turned over. Left out, the
+   * underside follows the running surface.
+   */
+  back?: Edges;
   /** From the running surface to the underside. Defaults to that of ordinary track. */
   thickness?: number;
 }
+
+/** Heights of a ribbon's left and right edges, as seen along its heading with its running surface up. */
+export type Edges = readonly [left: number, right: number];
 
 /** One slice across a ribbon. */
 export interface Ring {
@@ -44,7 +55,7 @@ export interface OutlinePoint extends Point {
   side: number;
 }
 
-const THICKNESS = 0.3;
+export const THICKNESS = 0.3;
 /** Greatest distance between slices. */
 const SPACING = 0.2;
 /**
@@ -52,9 +63,13 @@ const SPACING = 0.2;
  * made of coarser facets rocks between them instead of settling.
  */
 const BEND = 0.05;
+/** The same for how far a ribbon twists about its own length, which only its edges feel in full. */
+const TWIST = 0.08;
 /** Points across the running surface, and around each rounded edge. */
 const ACROSS = 17;
 const AROUND = 5;
+/** Radius of an edge's crest where a ribbon has edges on both faces. */
+const CREST = 0.11;
 /** How sharply the edges curl: 2 is a round gutter, higher is flatter with steeper edges. */
 const CURL = 3;
 
@@ -79,13 +94,17 @@ export function sweep(stations: readonly Station[]): Ring[] {
 function sliceCount(a: Station, b: Station, chord: number): number {
   const samples = Math.ceil(chord / SPACING) * 4;
   let sharpest = 0;
+  let twisted = 0;
   let before = ringBetween(a, b, chord, 0);
   for (let i = 1; i <= samples; i++) {
     const ring = ringBetween(a, b, chord, i / samples);
     sharpest = Math.max(sharpest, length(subtract(ring.heading, before.heading)));
+    twisted = Math.max(twisted, Math.abs(dot(ring.up, before.right)));
     before = ring;
   }
-  return Math.ceil(Math.max((chord * 1.1) / SPACING, (sharpest * samples) / BEND));
+  // Ribbons with a plain underside keep the slices they always had.
+  const twist = a.back || b.back ? (twisted * samples) / TWIST : 0;
+  return Math.ceil(Math.max((chord * 1.1) / SPACING, (sharpest * samples) / BEND, twist));
 }
 
 function ringBetween(a: Station, b: Station, chord: number, t: number): Ring {
@@ -108,20 +127,29 @@ function ringBetween(a: Station, b: Station, chord: number, t: number): Ring {
   const facing = lerp(unit(a.up), unit(b.up), eased);
   const up = unit(subtract(facing, scale(heading, dot(facing, heading))));
   const width = a.width + (b.width - a.width) * eased;
-  const rim = a.rim + (b.rim - a.rim) * eased;
+  const edges = (p: Edges, q: Edges): Edges => [p[0] + (q[0] - p[0]) * eased, p[1] + (q[1] - p[1]) * eased];
+  const rims = edges(a.rims ?? [a.rim, a.rim], b.rims ?? [b.rim, b.rim]);
   const thick = a.thickness ?? THICKNESS;
   const thickness = thick + ((b.thickness ?? THICKNESS) - thick) * eased;
-  return { at: along(blend), heading, up, right: cross(heading, up), ...profile(width, rim, thickness), thickness, lean: 0 };
+  const back = a.back ?? b.back;
+  const under = back && {
+    edges: edges(a.back ?? back, b.back ?? back),
+    share: (a.back ? 1 - eased : 0) + (b.back ? eased : 0),
+  };
+  return { at: along(blend), heading, up, right: cross(heading, up), ...profile(width, rims, thickness, under), thickness, lean: 0 };
 }
 
 function profile(
   width: number,
-  rim: number,
+  rims: Edges,
   thickness: number,
+  /** Edges of the underside's own, and how far it has gone from following the running surface to having them. */
+  back?: { edges: Edges; share: number },
 ): Pick<Ring, "surface" | "outline"> {
   const half = width / 2;
   const top = Array.from({ length: ACROSS }, (_, i): OutlinePoint => {
     const s = (2 * i) / (ACROSS - 1) - 1;
+    const rim = rims[s < 0 ? 0 : 1];
     const slope = (CURL * rim * Math.sign(s) * Math.abs(s) ** (CURL - 1)) / half;
     const n = Math.hypot(slope, 1);
     return { x: s * half, y: rim * Math.abs(s) ** CURL, normal: { x: -slope / n, y: 1 / n }, side: 1 };
@@ -148,14 +176,85 @@ function profile(
         side: from.side * Math.cos(angle),
       };
     });
+  const plain = [
+    ...top,
+    ...edge(top.at(-1)!, under.at(-1)!),
+    ...[...under].reverse(),
+    ...edge(under[0]!, top[0]!),
+  ];
+  if (!back) return { surface: top, outline: plain };
+
+  const channel = top.map((_, i): OutlinePoint => {
+    const s = (2 * i) / (ACROSS - 1) - 1;
+    const rim = back.edges[s < 0 ? 0 : 1];
+    const slope = (CURL * rim * Math.sign(s) * Math.abs(s) ** (CURL - 1)) / half;
+    const n = Math.hypot(slope, 1);
+    return { x: s * half, y: -thickness - rim * Math.abs(s) ** CURL, normal: { x: -slope / n, y: -1 / n }, side: -1 };
+  });
+  const flanged = [
+    ...top,
+    ...flange(top.at(-1)!, channel.at(-1)!),
+    ...[...channel].reverse(),
+    ...flange(channel[0]!, top[0]!),
+  ];
+  const outline = plain.map((p, i) => mixed(p, flanged[i]!, back.share));
+  return { surface: top, outline };
+}
+
+/** The outside of an edge that stands up on both faces: over one crest, down the wall and around the other. */
+function flange(from: OutlinePoint, to: OutlinePoint): OutlinePoint[] {
+  const out = Math.sign(from.x);
+  const crest = (point: OutlinePoint, share: number): OutlinePoint => {
+    // From the crest's own direction, over the top, to straight outwards.
+    const start = Math.atan2(point.normal.y, point.normal.x * out);
+    const angle = start * (1 - share);
+    const normal = { x: out * Math.cos(angle), y: Math.sin(angle) };
+    return {
+      x: point.x + CREST * (normal.x - point.normal.x),
+      y: point.y + CREST * (normal.y - point.normal.y),
+      normal,
+      side: point.side * (1 - 0.7 * share),
+    };
+  };
+  const [a, b] = [crest(from, 1), crest(to, 1)];
+  const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, normal: { x: out, y: 0 }, side: 0 };
+  return [crest(from, 1 / 3), crest(from, 2 / 3), middle, crest(to, 2 / 3), crest(to, 1 / 3)];
+}
+
+/** An outline's point part of the way to another's. */
+function mixed(p: OutlinePoint, q: OutlinePoint, t: number): OutlinePoint {
+  const mix = (a: number, b: number) => a + (b - a) * t;
+  const normal = { x: mix(p.normal.x, q.normal.x), y: mix(p.normal.y, q.normal.y) };
+  const size = Math.hypot(normal.x, normal.y);
+  return { x: mix(p.x, q.x), y: mix(p.y, q.y), normal: { x: normal.x / size, y: normal.y / size }, side: mix(p.side, q.side) };
+}
+
+/**
+ * The same slice as seen by a marble on its back, whose running surface is the
+ * underside. With `backwards` it is also travelled the other way.
+ */
+export function behind(ring: Ring, backwards: boolean): Ring {
+  const across = backwards ? 1 : -1;
+  const flipped = ring.outline.map(
+    ({ x, y, normal, side }): OutlinePoint => ({
+      x: across * x,
+      y: -y - ring.thickness,
+      normal: { x: across * normal.x, y: -normal.y },
+      side: -side,
+    }),
+  );
+  // The new surface runs from left to right again: the old one's underside from one end or the other.
+  const first = backwards ? 2 * ACROSS + AROUND - 1 : ACROSS + AROUND;
+  const outline = flipped.map((_, i) => flipped[(first + (backwards ? -i : i) + OUTLINE_POINTS) % OUTLINE_POINTS]!);
   return {
-    surface: top,
-    outline: [
-      ...top,
-      ...edge(top.at(-1)!, under.at(-1)!),
-      ...[...under].reverse(),
-      ...edge(under[0]!, top[0]!),
-    ],
+    ...ring,
+    at: subtract(ring.at, scale(ring.up, ring.thickness)),
+    heading: scale(ring.heading, -across),
+    up: scale(ring.up, -1),
+    right: scale(ring.right, across),
+    surface: outline.slice(0, ACROSS),
+    outline,
+    lean: -across * ring.lean,
   };
 }
 
@@ -223,7 +322,8 @@ export function onOutline(outline: readonly OutlinePoint[], index: number): Outl
 export function narrowed(ring: Ring, by: number): Ring {
   const edge = ring.surface.at(-1)!;
   const share = 1 - by / edge.x;
-  return { ...ring, ...profile(2 * edge.x * share, edge.y * share ** CURL, ring.thickness) };
+  const rims = [ring.surface[0]!.y, edge.y].map((rim) => rim * share ** CURL) as [number, number];
+  return { ...ring, ...profile(2 * edge.x * share, rims, ring.thickness) };
 }
 
 /** The same slice with every point of its outline moved outwards by some distance. */

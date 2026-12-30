@@ -1,18 +1,10 @@
 import type { Quat, Vec3 } from "../simulation";
-import { conjugate, dot, fromRotationVector, length, multiply, scale, toRotationVector } from "../simulation/vector";
+import { conjugate, dot, fromRotationVector, length, multiply, rotate, scale, toRotationVector } from "../simulation/vector";
 
 /** Standard gravity in the sensor's units, metres per second squared. */
 const G = 9.81;
-/** Seconds over which the steady direction of "up" is judged, so that shaking barely sways it. */
-const STEADY = 0.12;
-
-/** What the phone's motion means, in the phone's own axes: x right, y to its top, z out of the screen. */
-export interface Motion {
-  /** The acceleration anything loose in the phone feels, gravity included, in cm/s². */
-  pull: Vec3;
-  /** Which way is up in the room. A unit vector. */
-  up: Vec3;
-}
+/** Jolts gentler than this, in cm/s², are only a trembling hand and noise. */
+const TREMBLE = 80;
 
 /** Up in the phone's axes, from the angles in degrees that `deviceorientation` reports. */
 export function upFromAngles(beta: number, gamma: number): Vec3 {
@@ -28,51 +20,58 @@ export function poseFromAngles(alpha: number, beta: number, gamma: number): Quat
   return multiply(multiply(about(0, 0, 1, alpha), about(1, 0, 0, beta)), about(0, 1, 0, gamma));
 }
 
-/** Tells how far the phone has turned since the last reading, as a rotation vector in its own axes. */
+/**
+ * Tells how far the phone has turned since the last reading, as a rotation
+ * vector in the screen's axes as it was first held. Bringing the phone back to
+ * how it was held adds up to no turn at all.
+ */
 export function createTurnReader() {
+  let first: Quat | null = null;
   let last: Quat | null = null;
-  return (pose: Quat): Vec3 => {
-    const turned = last ? toRotationVector(multiply(conjugate(last), pose)) : { x: 0, y: 0, z: 0 };
-    last = pose;
-    return turned;
+  return {
+    turn(pose: Quat): Vec3 {
+      first ??= pose;
+      const turned = toRotationVector(multiply(pose, conjugate(last ?? pose)));
+      last = pose;
+      return rotate(conjugate(first), turned);
+    },
+    /** Take the way the phone is held now as the one that is level. */
+    level() {
+      first = last;
+    },
   };
 }
 
 /**
- * Reads the phone's sensors. Browsers disagree on the sign of the acceleration
- * they report, so it is settled by comparing it with the orientation angles,
- * on which they agree. Answers null until that is known.
+ * Reads how the phone is jolted. Browsers disagree on the sign of the
+ * acceleration they report, so it is settled by comparing it with the
+ * orientation angles, on which they agree.
  */
-export function createMotionReader() {
-  let angled: Vec3 | null = null;
-  let sign = 0;
+export function createJoltReader() {
   let up: Vec3 | null = null;
+  let sign = 0;
   return {
     orientation(beta: number, gamma: number) {
-      angled = upFromAngles(beta, gamma);
+      up = upFromAngles(beta, gamma);
     },
-    /** `reading` includes gravity, in m/s²; `elapsed` is the seconds since the last. */
-    acceleration(reading: Vec3, elapsed: number): Motion | null {
+    /**
+     * What anything loose in the phone feels beyond gravity, in cm/s² and the
+     * phone's axes. `reading` includes gravity, in m/s². Null until it is clear.
+     */
+    acceleration(reading: Vec3): Vec3 | null {
+      if (!up) return null;
       if (sign === 0) {
-        const along = angled ? dot(reading, angled) : 0;
+        const along = dot(reading, up);
         if (Math.abs(along) < G / 2) return null;
         sign = Math.sign(along);
       }
-      const size = length(reading);
-      if (size > 0.2 * G) {
-        const now = scale(reading, sign / size);
-        // A shake is as likely to point one way as the other, so an average outlasts it.
-        const share = up ? 1 - Math.exp(-elapsed / STEADY) : 1;
-        const from = up ?? now;
-        const mixed = {
-          x: from.x + (now.x - from.x) * share,
-          y: from.y + (now.y - from.y) * share,
-          z: from.z + (now.z - from.z) * share,
-        };
-        if (length(mixed) > 0.05) up = scale(mixed, 1 / length(mixed));
-      }
       // The phone is held up against gravity, so what is loose in it is pulled the other way.
-      return up && { pull: scale(reading, -100 * sign), up };
+      const jolt = {
+        x: 100 * (G * up.x - sign * reading.x),
+        y: 100 * (G * up.y - sign * reading.y),
+        z: 100 * (G * up.z - sign * reading.z),
+      };
+      return length(jolt) < TREMBLE ? { x: 0, y: 0, z: 0 } : jolt;
     },
   };
 }
@@ -89,8 +88,8 @@ export function mayHaveMotion(): boolean {
  * iPhones refuse. Resolves to false if the player declines or no readings come.
  */
 export async function followMotion(
-  moved: (motion: Motion) => void,
-  turned: (rotation: Vec3) => void,
+  jolted: (jolt: Vec3) => void,
+  posed: (pose: Quat) => void,
 ): Promise<boolean> {
   const kinds = [DeviceMotionEvent, DeviceOrientationEvent] as unknown as Asks[];
   try {
@@ -99,25 +98,20 @@ export async function followMotion(
   } catch {
     return false;
   }
-  const reader = createMotionReader();
-  const turnSince = createTurnReader();
+  const reader = createJoltReader();
   return new Promise((resolve) => {
     const tooLate = setTimeout(() => resolve(false), 2000);
-    let last = performance.now();
     addEventListener("deviceorientation", ({ alpha, beta, gamma }) => {
       if (beta === null || gamma === null) return;
       reader.orientation(beta, gamma);
-      turned(turnSince(poseFromAngles(alpha ?? 0, beta, gamma)));
+      posed(poseFromAngles(alpha ?? 0, beta, gamma));
+      clearTimeout(tooLate);
+      resolve(true);
     });
     addEventListener("devicemotion", ({ accelerationIncludingGravity: a }) => {
       if (!a || a.x === null || a.y === null || a.z === null) return;
-      const now = performance.now();
-      const motion = reader.acceleration({ x: a.x, y: a.y, z: a.z }, (now - last) / 1000);
-      last = now;
-      if (!motion) return;
-      moved(motion);
-      clearTimeout(tooLate);
-      resolve(true);
+      const jolt = reader.acceleration({ x: a.x, y: a.y, z: a.z });
+      if (jolt) jolted(jolt);
     });
   });
 }

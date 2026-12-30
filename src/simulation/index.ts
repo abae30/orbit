@@ -9,8 +9,6 @@ import { createShellContact } from "./shell-contact";
 import { type Progress, createTrackContact } from "./track-contact";
 import {
   IDENTITY,
-  fromUpTo,
-  multiply,
   scale,
   type Pose,
   type Quat,
@@ -72,10 +70,9 @@ export interface Simulation {
   pull(acceleration: Vec3): void;
   /**
    * Put the maze ball back in its opening pose with the marble still at the
-   * start, forgetting everything that was under way. The opening pose is level
-   * for whichever way is `up`, a unit vector in screen axes.
+   * start, forgetting everything that was under way.
    */
-  reset(up?: Vec3): void;
+  reset(): void;
   /** A snapshot of the present moment. */
   state(): SimulationState;
 }
@@ -94,7 +91,6 @@ const LONGEST_FRAME = 0.25;
 const GRAVITY = 981;
 /** The hardest the marble can be pulled. More, and it could be thrown through the track. */
 const MAX_PULL = 2.5 * GRAVITY;
-const UP: Vec3 = { x: 0, y: 1, z: 0 };
 /**
  * Tells the engine the typical size of things, which sets its tolerances. At 10
  * the marble feels a mesh's next facet too early and never settles on the track.
@@ -110,7 +106,7 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
   await RAPIER.init();
 
   let pulled: Vec3 = { x: 0, y: -GRAVITY, z: 0 };
-  let attempt = begin(options, UP);
+  let attempt = begin(options);
   return {
     turn: (rotation) => attempt.turn(rotation),
     shake: (push) => attempt.shake(push),
@@ -121,9 +117,9 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
       pulled = size > MAX_PULL ? scale(acceleration, MAX_PULL / size) : { ...acceleration };
       attempt.pull(pulled);
     },
-    reset(up = UP) {
+    reset() {
       attempt.end();
-      attempt = begin(options, up);
+      attempt = begin(options);
       attempt.pull(pulled);
     },
   };
@@ -138,14 +134,14 @@ interface Attempt extends Omit<Simulation, "reset"> {
  * One go at the track, from its start. Reset throws it away and begins another,
  * so whatever is created or remembered in here needs no resetting of its own.
  */
-function begin(options: SimulationOptions, up: Vec3): Attempt {
+function begin(options: SimulationOptions): Attempt {
   const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
   world.timestep = STEP;
   world.lengthUnit = LENGTH_UNIT;
   world.integrationParameters.contact_natural_frequency = CONTACT_FREQUENCY;
 
   const track = options.track ?? firstTrack;
-  const opening = multiply(fromUpTo(up), track.opening ?? IDENTITY);
+  const opening = track.opening ?? IDENTITY;
   const start = rotate(opening, options.marbleStart ?? track.start);
   const mazeBall = world.createRigidBody(
     RAPIER.RigidBodyDesc.kinematicPositionBased().setRotation(opening),

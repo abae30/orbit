@@ -28,28 +28,23 @@ export function connectInput(
   surface: HTMLElement,
   commands: Pick<Simulation, "turn" | "shake">,
   view: Pick<View, "shellRadius" | "zoom"> & Partial<Pick<View, "shellCentre">>,
-  /**
-   * While this gives a function, fingers only move the viewpoint: it gets each
-   * drag in shell radii, and how far two fingers twisted in radians anticlockwise.
-   * Nothing here then turns or shakes the maze ball.
-   */
-  looking: () => ((right: number, down: number, turned: number) => void) | null = () => null,
 ): void {
   /** Where each finger or mouse holding the maze ball is: two at most. */
   const held = new Map<number, Point>();
   let drag: OneFingerDrag | null = null;
-  let pair: ReturnType<typeof createPairReader> | null = null;
+  let readPair: ReturnType<typeof createPairReader> | null = null;
 
   /** A lone pointer starts afresh whenever another joins or leaves it. */
-  function regrip(time: number) {
+  function regrip(time: number, touch: boolean) {
     const [only, second] = held.values();
-    drag = only && !second ? beginDrag(only, time) : null;
-    pair = second ? createPairReader(held) : null;
+    drag = only && !second ? beginDrag(only, time, touch) : null;
+    readPair = second ? createPairReader(held) : null;
   }
 
-  function beginDrag(at: Point, time: number): OneFingerDrag {
+  function beginDrag(at: Point, time: number, touch: boolean): OneFingerDrag {
     return {
-      twists: length(fromCentre(at)) > EDGE * view.shellRadius(),
+      // Fingers have a gesture of their own for that, so one alone always rolls it.
+      twists: !touch && length(fromCentre(at)) > EDGE * view.shellRadius(),
       noticeShake: createShakeDetector(time),
     };
   }
@@ -63,8 +58,6 @@ export function connectInput(
     const radius = view.shellRadius();
     const right = (to.x - from.x) / radius;
     const down = (to.y - from.y) / radius;
-    const look = looking();
-    if (look) return look(right, down, 0);
     if (twists) {
       const before = fromCentre(from);
       const after = fromCentre(to);
@@ -81,11 +74,11 @@ export function connectInput(
 
   /** `before` and `after` run from one finger to the other. */
   function moveTwo(before: Point, after: Point) {
-    const look = looking();
-    if (look && pair) {
-      const { right, down, turned } = pair(held, angleBetween(before, after));
-      look(right / view.shellRadius(), down / view.shellRadius(), turned);
-    } else if (!look) commands.turn({ x: 0, y: 0, z: angleBetween(before, after) });
+    if (readPair) {
+      const { right, down, turned } = readPair(held, angleBetween(before, after));
+      const radius = view.shellRadius();
+      commands.turn({ x: down / radius, y: right / radius, z: turned });
+    }
     view.zoom(
       Math.max(CLOSEST_FINGERS, length(after)) / Math.max(CLOSEST_FINGERS, length(before)),
     );
@@ -96,7 +89,7 @@ export function connectInput(
     // Capture keeps the drag alive once the pointer leaves the shell or window.
     surface.setPointerCapture(event.pointerId);
     held.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    regrip(event.timeStamp / 1000);
+    regrip(event.timeStamp / 1000, event.pointerType === "touch");
   });
 
   surface.addEventListener("pointermove", (event) => {
@@ -111,7 +104,7 @@ export function connectInput(
 
   // Fires after a release, a cancelled touch, or anything else that ends the drag.
   surface.addEventListener("lostpointercapture", (event) => {
-    if (held.delete(event.pointerId)) regrip(event.timeStamp / 1000);
+    if (held.delete(event.pointerId)) regrip(event.timeStamp / 1000, event.pointerType === "touch");
   });
 
   // Listeners must say they are not passive to stop the browser zooming the page itself.
@@ -178,7 +171,8 @@ function createPairReader(start: ReadonlyMap<number, Point>) {
     twist += turned;
     if (twisting) return { right, down, turned };
     twisting = Math.abs(twist) > TWIST_BEGINS;
-    return { right, down, turned: 0 };
+    // Catches up once it is clear, so that the maze ball ends up where the fingers do.
+    return { right, down, turned: twisting ? twist : 0 };
   };
 }
 

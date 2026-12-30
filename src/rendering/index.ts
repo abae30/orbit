@@ -7,8 +7,8 @@ import {
   Scene,
   WebGLRenderer,
 } from "three";
-import type { Quat, SimulationState, Vec3 } from "../simulation";
-import { conjugate, fromRotationVector, fromUpTo, multiply, rotate, subtract } from "../simulation/vector";
+import type { SimulationState } from "../simulation";
+import { conjugate, fromRotationVector, rotate, subtract } from "../simulation/vector";
 import type { Track } from "../track";
 import { createFade } from "./fade";
 import { createFloorShadow } from "./floor-shadow";
@@ -26,26 +26,14 @@ const FILL = 0.78;
 /** Pieces fade while the view is larger than this multiple of the opening one. */
 const FADES_ABOVE = 1.05;
 
-/** How the screen is held in the room. */
-export interface Held {
-  /** Which way is up, as a unit vector in the axes of the simulation. */
-  up: Vec3;
-  /** Degrees by which the browser has turned the page on the screen. */
-  pageAngle: number;
-  /** Radians by which the player has gone around: the scene is turned this far about the vertical. */
-  around: number;
-}
-
-const UPRIGHT: Held = { up: { x: 0, y: 1, z: 0 }, pageAngle: 0, around: 0 };
-
 export interface View {
   canvas: HTMLCanvasElement;
   /**
    * Draw one moment of the simulation, fitted to the window's present size.
    * `elapsed` is the seconds since the last call, by which zoom and Fade ease.
-   * `held` says how the phone is held, for the light to stay fixed to the room.
+   * `pageAngle` is the degrees by which the browser has turned the page on the screen.
    */
-  draw(state: SimulationState, elapsed: number, held?: Held): void;
+  draw(state: SimulationState, elapsed: number, pageAngle?: number): void;
   /** Ask for a view this many times larger, within a small range. */
   zoom(factor: number): void;
   /** The shell's present radius on screen, in CSS pixels. */
@@ -142,25 +130,18 @@ export function createView(track: Track): View {
 
   return {
     canvas,
-    draw(screenState, elapsed, { up, pageAngle, around } = UPRIGHT) {
+    draw(state, elapsed, pageAngle = 0) {
       fit();
-      // The scene is laid out in the room, so its light and floor stay put while
-      // the camera and the maze ball are carried around together by the phone.
-      const toRoom = conjugate(fromUpTo(up));
-      // Going around the maze ball takes the studio along, so that it is well lit
-      // against white from every side.
-      const sideways = fromRotationVector({ x: 0, y: around, z: 0 });
-      const state = inRoom(screenState, multiply(sideways, toRoom));
       const page = fromRotationVector({ x: 0, y: 0, z: (-pageAngle * Math.PI) / 180 });
-      camera.quaternion.copy(multiply(toRoom, page));
-      camera.position.copy(rotate(toRoom, { x: 0, y: 0, z: distance }));
+      camera.quaternion.copy(page);
+      camera.position.set(0, 0, distance);
       zoom.ease(elapsed);
       if (camera.zoom !== zoom.size()) {
         camera.zoom = zoom.size();
         camera.updateProjectionMatrix();
       }
       // Where the marble would be with the maze ball in the middle of the window.
-      const seen = rotate(conjugate(multiply(toRoom, page)), subtract(state.marble.position, camera.position));
+      const seen = rotate(conjugate(page), subtract(state.marble.position, camera.position));
       const reach = (-seen.z * Math.tan((FIELD_OF_VIEW * Math.PI) / 360)) / zoom.size();
       shift = framing.follow(
         { x: seen.x / (reach * camera.aspect), y: seen.y / reach },
@@ -212,19 +193,5 @@ export function createView(track: Track): View {
       (Math.min(window.innerWidth, window.innerHeight) * FILL * zoom.size()) / 2,
     shellCentre: () => ({ x: (-shift.x * width) / 2, y: (shift.y * height) / 2 }),
     setQuality,
-  };
-}
-
-function inRoom(state: SimulationState, toRoom: Quat): SimulationState {
-  const { position, velocity, orientation } = state.marble;
-  return {
-    ...state,
-    orientation: multiply(toRoom, state.orientation),
-    position: rotate(toRoom, state.position),
-    marble: {
-      position: rotate(toRoom, position),
-      velocity: rotate(toRoom, velocity),
-      orientation: multiply(toRoom, orientation),
-    },
   };
 }

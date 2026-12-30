@@ -1,7 +1,6 @@
 import { connectInput, connectReset } from "./input";
-import { type Motion, followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
-import { createPerspective } from "./input/perspective";
-import { type Held, createView } from "./rendering";
+import { createTurnReader, followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
+import { createView } from "./rendering";
 import { FULL_QUALITY } from "./rendering/quality";
 import { createResetIcon } from "./reset-icon";
 import { type Vec3, createSimulation } from "./simulation";
@@ -9,8 +8,7 @@ import { fromRotationVector, rotate, scale } from "./simulation/vector";
 import { firstTrack } from "./track/first-track";
 
 /**
- * How far the maze ball turns on the screen for each turn of the phone. The
- * phone carries the screen around too, so in the room it turns by one more.
+ * How far the maze ball turns for each turn of the phone.
  * Try others by adding, say, ?turn=1.5 to the address.
  */
 const TURN = Number(new URLSearchParams(location.search).get("turn") ?? 1);
@@ -24,10 +22,10 @@ async function start() {
     view.setQuality({ ...FULL_QUALITY, reflectionInterval: 3, transmissionScale: 0.5, shadowSamples: 12, maxPixelRatio: 2 });
   }
 
-  let motion: Motion | null = null;
-  const perspective = createPerspective();
-  const pageAngle = () => (motion ? (screen.orientation?.angle ?? 0) : 0);
-  const held = (): Held | undefined => motion ? { up: motion.up, pageAngle: pageAngle(), around: perspective.around() } : undefined;
+  /** Whether the phone's motion is what turns the maze ball. */
+  let moving = false;
+  const hands = createTurnReader();
+  const pageAngle = () => (moving ? (screen.orientation?.angle ?? 0) : 0);
   /** From the page's axes to the phone's, which differ once the browser turns the page. */
   const toPhone = (v: Vec3) =>
     rotate(fromRotationVector({ x: 0, y: 0, z: (-pageAngle() * Math.PI) / 180 }), v);
@@ -36,20 +34,12 @@ async function start() {
     view.canvas,
     { turn: (by) => simulation.turn(toPhone(by)), shake: (push) => simulation.shake(toPhone(push)) },
     view,
-    () => {
-      if (!motion) return null;
-      const { up } = motion;
-      return (right, down, turned) => {
-        perspective.drag(toPhone({ x: right, y: -down, z: 0 }).x);
-        perspective.twist(turned, up);
-      };
-    },
   );
   const resetIcon = createResetIcon();
   connectReset(window, resetIcon, {
     reset() {
-      perspective.reset();
-      simulation.reset(motion?.up);
+      hands.level();
+      simulation.reset();
     },
   });
 
@@ -66,18 +56,14 @@ async function start() {
     button.textContent = "Tap to start";
     button.addEventListener("click", () => {
       button.remove();
-      let upBefore: Vec3 | null = null;
       // Both need the tap itself, so neither may wait for the other.
-      const following = followMotion((next) => {
-        const first = !motion;
-        motion = next;
-        simulation.pull(perspective.pull(next.pull, next.up));
-        if (first) simulation.reset(next.up);
-      }, (rotation) => {
-        if (!motion) return;
-        simulation.turn(perspective.turn(scale(rotation, TURN), upBefore ?? motion.up, motion.up));
-        upBefore = motion.up;
-      });
+      const following = followMotion(
+        ({ x, y, z }) => simulation.pull({ x, y: y - 981, z }),
+        (pose) => {
+          moving = true;
+          simulation.turn(scale(hands.turn(pose), TURN));
+        },
+      );
       void holdPortrait();
       void following;
     });
@@ -88,8 +74,8 @@ async function start() {
     const elapsed = Math.max(0, now - last) / 1000;
     last = now;
     simulation.advance(elapsed);
-    view.draw(simulation.state(), elapsed, held());
-    report?.(elapsed, motion, simulation.state().progress.status, simulation.state().progress.step);
+    view.draw(simulation.state(), elapsed, pageAngle());
+    report?.(elapsed, moving, simulation.state().progress.status, simulation.state().progress.step);
     requestAnimationFrame(frame);
   });
 }
@@ -102,16 +88,15 @@ function createReport() {
   let frames = 0;
   let seconds = 0;
   let slowest = 0;
-  return (elapsed: number, motion: Motion | null, status: string, step: number) => {
+  return (elapsed: number, moving: boolean, status: string, step: number) => {
     frames++;
     seconds += elapsed;
     slowest = Math.max(slowest, elapsed);
     if (seconds < 0.5) return;
-    const show = (v: Vec3) => [v.x, v.y, v.z].map((n) => n.toFixed(2)).join(" ");
     box.textContent = [
       `${Math.round(frames / seconds)} fps, slowest ${Math.round(slowest * 1000)} ms`,
       `secure ${isSecureContext}, page angle ${screen.orientation?.angle ?? "?"}`,
-      motion ? `up ${show(motion.up)}` : "no motion readings",
+      moving ? "following the phone" : "no motion readings",
       `${status}, step ${step}`,
     ].join("\n");
     frames = seconds = slowest = 0;

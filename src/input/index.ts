@@ -30,18 +30,21 @@ export function connectInput(
   view: Pick<View, "shellRadius" | "zoom"> & Partial<Pick<View, "shellCentre">>,
   /**
    * While this gives a function, fingers only move the viewpoint: it gets each
-   * drag in shell radii, and nothing here turns or shakes the maze ball.
+   * drag in shell radii, and how far two fingers twisted in radians anticlockwise.
+   * Nothing here then turns or shakes the maze ball.
    */
-  looking: () => ((right: number, down: number) => void) | null = () => null,
+  looking: () => ((right: number, down: number, turned: number) => void) | null = () => null,
 ): void {
   /** Where each finger or mouse holding the maze ball is: two at most. */
   const held = new Map<number, Point>();
   let drag: OneFingerDrag | null = null;
+  let pair: ReturnType<typeof createPairReader> | null = null;
 
   /** A lone pointer starts afresh whenever another joins or leaves it. */
   function regrip(time: number) {
     const [only, second] = held.values();
     drag = only && !second ? beginDrag(only, time) : null;
+    pair = second ? createPairReader(held) : null;
   }
 
   function beginDrag(at: Point, time: number): OneFingerDrag {
@@ -61,7 +64,7 @@ export function connectInput(
     const right = (to.x - from.x) / radius;
     const down = (to.y - from.y) / radius;
     const look = looking();
-    if (look) return look(right, down);
+    if (look) return look(right, down, 0);
     if (twists) {
       const before = fromCentre(from);
       const after = fromCentre(to);
@@ -79,10 +82,10 @@ export function connectInput(
   /** `before` and `after` run from one finger to the other. */
   function moveTwo(before: Point, after: Point) {
     const look = looking();
-    // One finger moved by the whole difference, so the pair as a whole by half of it.
-    const radius = 2 * view.shellRadius();
-    if (look) look((after.x - before.x) / radius, (after.y - before.y) / radius);
-    else commands.turn({ x: 0, y: 0, z: angleBetween(before, after) });
+    if (look && pair) {
+      const { right, down, turned } = pair(held, angleBetween(before, after));
+      look(right / view.shellRadius(), down / view.shellRadius(), turned);
+    } else if (!look) commands.turn({ x: 0, y: 0, z: angleBetween(before, after) });
     view.zoom(
       Math.max(CLOSEST_FINGERS, length(after)) / Math.max(CLOSEST_FINGERS, length(before)),
     );
@@ -151,6 +154,37 @@ export function connectReset(
     if (key.toLowerCase() !== "r" || repeat || ctrlKey || metaKey || altKey) return;
     commands.reset();
   });
+}
+
+/** Two fingers must twist by this much, in radians, before it counts, so that a pinch stays level. */
+const TWIST_BEGINS = (5 * Math.PI) / 180;
+
+/**
+ * Tells a twist of two fingers from a drag with both. Only movement they share
+ * is a drag: when one holds still and the other swings around it, or they go
+ * opposite ways, there is none.
+ */
+function createPairReader(start: ReadonlyMap<number, Point>) {
+  const from = new Map(start);
+  let dragged: Point = { x: 0, y: 0 };
+  let twist = 0;
+  let twisting = false;
+  return (now: ReadonlyMap<number, Point>, turned: number) => {
+    const [a, b] = [...now].map(([finger, at]) => between(from.get(finger) ?? at, at));
+    const both = { x: shared(a!.x, b!.x), y: shared(a!.y, b!.y) };
+    const right = both.x - dragged.x;
+    const down = both.y - dragged.y;
+    dragged = both;
+    twist += turned;
+    if (twisting) return { right, down, turned };
+    twisting = Math.abs(twist) > TWIST_BEGINS;
+    return { right, down, turned: 0 };
+  };
+}
+
+/** The part of two movements along a line that both of them make. */
+function shared(a: number, b: number): number {
+  return a * b > 0 ? Math.sign(a) * Math.min(Math.abs(a), Math.abs(b)) : 0;
 }
 
 interface OneFingerDrag {

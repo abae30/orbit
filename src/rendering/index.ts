@@ -33,10 +33,10 @@ export interface Held {
   /** Degrees by which the browser has turned the page on the screen. */
   pageAngle: number;
   /** Where the player has moved the viewpoint to. */
-  orbit: { around: number; over: number };
+  orbit: { around: number; over: number; roll: number };
 }
 
-const UPRIGHT: Held = { up: { x: 0, y: 1, z: 0 }, pageAngle: 0, orbit: { around: 0, over: 0 } };
+const UPRIGHT: Held = { up: { x: 0, y: 1, z: 0 }, pageAngle: 0, orbit: { around: 0, over: 0, roll: 0 } };
 
 export interface View {
   canvas: HTMLCanvasElement;
@@ -152,7 +152,7 @@ export function createView(track: Track): View {
       const around = fromRotationVector({ x: 0, y: orbit.around, z: 0 });
       const eye = multiply(fromRotationVector({ x: -orbit.over, y: 0, z: 0 }), toRoom);
       const state = inRoom(screenState, multiply(around, toRoom));
-      const page = fromRotationVector({ x: 0, y: 0, z: (-pageAngle * Math.PI) / 180 });
+      const page = fromRotationVector({ x: 0, y: 0, z: (-pageAngle * Math.PI) / 180 - orbit.roll });
       camera.quaternion.copy(multiply(eye, page));
       camera.position.copy(rotate(eye, { x: 0, y: 0, z: distance }));
       zoom.ease(elapsed);

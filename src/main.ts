@@ -39,10 +39,11 @@ async function start() {
     () => {
       if (!motion) return null;
       const { up } = motion;
-      return (right, down) => {
+      return (right, down, turned) => {
         // Screen y points down.
         const drag = toPhone({ x: right, y: -down, z: 0 });
         perspective.look(drag.x, -drag.y, up);
+        perspective.roll(turned);
       };
     },
   );

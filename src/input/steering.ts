@@ -4,7 +4,7 @@ export const ADJUSTMENTS = {
   topSpeed: { label: "Top speed", says: "the fastest it ever turns", min: 30, max: 360, step: 10, start: 150, unit: "°/s" },
   deadZone: { label: "Dead zone", says: "how much tilt still counts as level", min: 0, max: 15, step: 0.5, start: 4, unit: "°" },
   selfLevel: { label: "Self-level", says: "how quickly it levels when you hold level", min: 0, max: 8, step: 0.5, start: 3, unit: "" },
-  smoothness: { label: "Smoothness", says: "how gently it starts and stops", min: 0, max: 0.6, step: 0.05, start: 0.1, unit: " s" },
+  snappiness: { label: "Snappiness", says: "how much it moves with your hand right away", min: 0, max: 3, step: 0.25, start: 1, unit: "" },
 } as const;
 
 export type Adjustment = keyof typeof ADJUSTMENTS;

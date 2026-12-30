@@ -61,6 +61,9 @@ function quickened(speed: number): number {
 /** For steering the marble: radians of tilt that do nothing, and that push it fully. */
 const PUSH = { rest: 3 * DEGREE, full: 20 * DEGREE };
 
+/** Seconds by which the maze ball trails the hand that turns it. */
+const TRAIL = 0.04;
+
 /** Ways to play that the owner is choosing between, from number 6 on. All but one will go. */
 export const FIRST_VERSION = 6;
 export const VERSIONS: readonly Version[] = [
@@ -137,17 +140,19 @@ export const VERSIONS: readonly Version[] = [
       let turning = STILL;
       return {
         moved({ pose, level }) {
+          const before = lean;
           lean = tiltSince(level.pose, pose);
-          return STILL;
+          // Moving with the hand at once, it brakes as soon as the phone is tilted back.
+          return scale(subtract(lean, before), steering.snappiness);
         },
         passed(seconds, toLevel) {
           const far = length(lean);
           const over = far - steering.deadZone * DEGREE;
           const speed = Math.min(steering.topSpeed * DEGREE, steering.sensitivity * Math.max(0, over));
           const wanted = over > 0 ? scale(lean, speed / far) : STILL;
-          const share = steering.smoothness > 0 ? 1 - Math.exp(-seconds / steering.smoothness) : 1;
-          turning = add(turning, scale(subtract(wanted, turning), share));
-          const by = scale(turning, seconds);
+          // The maze ball trails what it is asked for, so ask that much ahead.
+          const by = add(scale(wanted, seconds), scale(subtract(wanted, turning), TRAIL));
+          turning = wanted;
           return over > 0 ? by : add(by, scale(toLevel, 1 - Math.exp(-seconds * steering.selfLevel)));
         },
         leans: () => ({ right: -lean.z / DEGREE, near: lean.x / DEGREE }),

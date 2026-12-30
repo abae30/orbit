@@ -9,6 +9,9 @@ import { createShellContact } from "./shell-contact";
 import { type Progress, createTrackContact } from "./track-contact";
 import {
   IDENTITY,
+  fromUpTo,
+  multiply,
+  scale,
   type Pose,
   type Quat,
   type Vec3,
@@ -63,10 +66,16 @@ export interface Simulation {
    */
   advance(elapsed: number): void;
   /**
-   * Put the maze ball back in its opening pose with the marble still at the
-   * start, forgetting everything that was under way.
+   * Set the acceleration that everything loose feels, in cm/s² and screen axes:
+   * gravity, and with it the jolts of a phone being shaken. Up to a limit.
    */
-  reset(): void;
+  pull(acceleration: Vec3): void;
+  /**
+   * Put the maze ball back in its opening pose with the marble still at the
+   * start, forgetting everything that was under way. The opening pose is level
+   * for whichever way is `up`, a unit vector in screen axes.
+   */
+  reset(up?: Vec3): void;
   /** A snapshot of the present moment. */
   state(): SimulationState;
 }
@@ -83,6 +92,9 @@ const STEP = 1 / 480;
 /** A gap longer than this, in seconds, is a pause and not a slow frame. */
 const LONGEST_FRAME = 0.25;
 const GRAVITY = 981;
+/** The hardest the marble can be pulled. More, and it could be thrown through the track. */
+const MAX_PULL = 2.5 * GRAVITY;
+const UP: Vec3 = { x: 0, y: 1, z: 0 };
 /**
  * Tells the engine the typical size of things, which sets its tolerances. At 10
  * the marble feels a mesh's next facet too early and never settles on the track.
@@ -97,15 +109,22 @@ const ROLLING_DAMPING = 1.5;
 export async function createSimulation(options: SimulationOptions = {}): Promise<Simulation> {
   await RAPIER.init();
 
-  let attempt = begin(options);
+  let pulled: Vec3 = { x: 0, y: -GRAVITY, z: 0 };
+  let attempt = begin(options, UP);
   return {
     turn: (rotation) => attempt.turn(rotation),
     shake: (push) => attempt.shake(push),
     advance: (elapsed) => attempt.advance(elapsed),
     state: () => attempt.state(),
-    reset() {
+    pull(acceleration) {
+      const size = length(acceleration);
+      pulled = size > MAX_PULL ? scale(acceleration, MAX_PULL / size) : { ...acceleration };
+      attempt.pull(pulled);
+    },
+    reset(up = UP) {
       attempt.end();
-      attempt = begin(options);
+      attempt = begin(options, up);
+      attempt.pull(pulled);
     },
   };
 }
@@ -119,14 +138,14 @@ interface Attempt extends Omit<Simulation, "reset"> {
  * One go at the track, from its start. Reset throws it away and begins another,
  * so whatever is created or remembered in here needs no resetting of its own.
  */
-function begin(options: SimulationOptions): Attempt {
+function begin(options: SimulationOptions, up: Vec3): Attempt {
   const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
   world.timestep = STEP;
   world.lengthUnit = LENGTH_UNIT;
   world.integrationParameters.contact_natural_frequency = CONTACT_FREQUENCY;
 
   const track = options.track ?? firstTrack;
-  const opening = track.opening ?? IDENTITY;
+  const opening = multiply(fromUpTo(up), track.opening ?? IDENTITY);
   const start = rotate(opening, options.marbleStart ?? track.start);
   const mazeBall = world.createRigidBody(
     RAPIER.RigidBodyDesc.kinematicPositionBased().setRotation(opening),
@@ -194,7 +213,7 @@ function begin(options: SimulationOptions): Attempt {
     );
     world.step();
     const surface = trackContact.touching();
-    if (surface) resistRolling(marble, surface, GRAVITY, STEP);
+    if (surface) resistRolling(marble, surface, length(world.gravity), STEP);
     previous = current;
     current = pose();
   }
@@ -227,6 +246,15 @@ function begin(options: SimulationOptions): Attempt {
         })),
         progress: { ...current.progress },
       };
+    },
+    pull(acceleration) {
+      const { x, y, z } = world.gravity;
+      if (length(subtract(acceleration, { x, y, z })) < 1e-6) return;
+      world.gravity = { ...acceleration };
+      // Anything asleep would not notice.
+      world.bodies.forEach((body) => {
+        if (body.isDynamic()) body.wakeUp();
+      });
     },
     end: () => world.free(),
   };

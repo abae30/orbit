@@ -7,7 +7,8 @@ import {
   Scene,
   WebGLRenderer,
 } from "three";
-import type { SimulationState } from "../simulation";
+import type { Quat, SimulationState, Vec3 } from "../simulation";
+import { conjugate, fromRotationVector, fromUpTo, multiply, rotate } from "../simulation/vector";
 import type { Track } from "../track";
 import { createFade } from "./fade";
 import { createFloorShadow } from "./floor-shadow";
@@ -24,13 +25,24 @@ const FILL = 0.78;
 /** Pieces fade while the view is larger than this multiple of the opening one. */
 const FADES_ABOVE = 1.05;
 
+/** How the screen is held in the room. */
+export interface Held {
+  /** Which way is up, as a unit vector in the axes of the simulation. */
+  up: Vec3;
+  /** Degrees by which the browser has turned the page on the screen. */
+  pageAngle: number;
+}
+
+const UPRIGHT: Held = { up: { x: 0, y: 1, z: 0 }, pageAngle: 0 };
+
 export interface View {
   canvas: HTMLCanvasElement;
   /**
    * Draw one moment of the simulation, fitted to the window's present size.
    * `elapsed` is the seconds since the last call, by which zoom and Fade ease.
+   * `held` says how the phone is held, for the light to stay fixed to the room.
    */
-  draw(state: SimulationState, elapsed: number): void;
+  draw(state: SimulationState, elapsed: number, held?: Held): void;
   /** Ask for a view this many times larger, within a small range. */
   zoom(factor: number): void;
   /** The shell's present radius on screen, in CSS pixels. */
@@ -77,6 +89,7 @@ export function createView(track: Track): View {
   let width = 0;
   let height = 0;
   let pixelRatio = 0;
+  let distance = 0;
   let drawn = "";
   let framesSinceReflected = Infinity;
   let reflectionIsOld = true;
@@ -109,7 +122,7 @@ export function createView(track: Track): View {
     // The outline of a sphere at distance d spans tan(asin(R / d)) of the view.
     const halfView = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180);
     const outline = halfView * FILL * Math.min(1, camera.aspect);
-    camera.position.set(0, 0, OUTER_RADIUS / Math.sin(Math.atan(outline)));
+    distance = OUTER_RADIUS / Math.sin(Math.atan(outline));
     camera.updateProjectionMatrix();
   }
 
@@ -122,8 +135,15 @@ export function createView(track: Track): View {
 
   return {
     canvas,
-    draw(state, elapsed) {
+    draw(screenState, elapsed, { up, pageAngle } = UPRIGHT) {
       fit();
+      // The scene is laid out in the room, so its light and floor stay put while
+      // the camera and the maze ball are carried around together by the phone.
+      const toRoom = conjugate(fromUpTo(up));
+      const state = inRoom(screenState, toRoom);
+      const page = fromRotationVector({ x: 0, y: 0, z: (-pageAngle * Math.PI) / 180 });
+      camera.quaternion.copy(multiply(toRoom, page));
+      camera.position.copy(rotate(toRoom, { x: 0, y: 0, z: distance }));
       zoom.ease(elapsed);
       if (camera.zoom !== zoom.size()) {
         camera.zoom = zoom.size();
@@ -171,5 +191,19 @@ export function createView(track: Track): View {
     shellRadius: () =>
       (Math.min(window.innerWidth, window.innerHeight) * FILL * zoom.size()) / 2,
     setQuality,
+  };
+}
+
+function inRoom(state: SimulationState, toRoom: Quat): SimulationState {
+  const { position, velocity, orientation } = state.marble;
+  return {
+    ...state,
+    orientation: multiply(toRoom, state.orientation),
+    position: rotate(toRoom, state.position),
+    marble: {
+      position: rotate(toRoom, position),
+      velocity: rotate(toRoom, velocity),
+      orientation: multiply(toRoom, orientation),
+    },
   };
 }

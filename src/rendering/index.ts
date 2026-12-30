@@ -7,8 +7,8 @@ import {
   Scene,
   WebGLRenderer,
 } from "three";
-import type { SimulationState } from "../simulation";
-import { conjugate, fromRotationVector, rotate, subtract } from "../simulation/vector";
+import type { Quat, SimulationState } from "../simulation";
+import { IDENTITY, conjugate, fromRotationVector, multiply, rotate, subtract } from "../simulation/vector";
 import type { Track } from "../track";
 import { createConfetti } from "./confetti";
 import { createFloorShadow } from "./floor-shadow";
@@ -29,9 +29,9 @@ export interface View {
   /**
    * Draw one moment of the simulation, fitted to the canvas's present size on the page.
    * `elapsed` is the seconds since the last call, by which the zoom eases and quality is judged.
-   * `pageAngle` is the degrees by which the browser has turned the page on the screen.
+   * `eye` is how the player's eye is turned: from the page's axes to the scene's.
    */
-  draw(state: SimulationState, elapsed: number, pageAngle?: number): void;
+  draw(state: SimulationState, elapsed: number, eye?: Quat): void;
   /** Ask for a view this many times larger, within its range. */
   zoom(factor: number): void;
   /** The shell's present radius on screen, in CSS pixels. */
@@ -87,6 +87,8 @@ export function createView(track: Track, options: ViewOptions = {}): View {
   const zoom = createZoom();
   const framing = createFraming();
   let shift = { x: 0, y: 0 };
+  /** Degrees by which the page is turned from upright, as far as can be told. */
+  let pageAngle = 0;
 
   const adjuster = createAdjuster(LEVELS.length);
   let level = -1;
@@ -96,6 +98,7 @@ export function createView(track: Track, options: ViewOptions = {}): View {
   let pixelRatio = 0;
   let distance = 0;
   let drawn = "";
+  let prepared = false;
   let framesSinceReflected = Infinity;
   let reflectionIsOld = true;
 
@@ -150,24 +153,31 @@ export function createView(track: Track, options: ViewOptions = {}): View {
   }
 
   function reflect() {
-    marble.reflect(renderer, scene, studio, [shell, floorShadow.object, confetti.object]);
+    trackModel.seeThrough.whileSolid(() =>
+      marble.reflect(renderer, scene, studio, [shell, floorShadow.object, confetti.object]),
+    );
   }
 
   return {
     canvas,
-    draw(state, elapsed, pageAngle = 0) {
+    draw(state, elapsed, eye = IDENTITY) {
       setLevel(chosenLevel());
       fit();
-      const page = fromRotationVector({ x: 0, y: 0, z: (-pageAngle * Math.PI) / 180 });
-      camera.quaternion.copy(page);
-      camera.position.set(0, 0, distance);
+      camera.quaternion.copy(eye);
+      camera.position.copy(rotate(eye, { x: 0, y: 0, z: distance }));
+      // It falls down the window, wherever that looks from.
+      const up = rotate(conjugate(eye), { x: 0, y: 1, z: 0 });
+      if (Math.hypot(up.x, up.y) > 0.2) pageAngle = (Math.atan2(-up.x, up.y) * 180) / Math.PI;
+      confetti.object.quaternion.copy(
+        multiply(eye, fromRotationVector({ x: 0, y: 0, z: (pageAngle * Math.PI) / 180 })),
+      );
       zoom.ease(elapsed);
       if (camera.zoom !== zoom.size()) {
         camera.zoom = zoom.size();
         camera.updateProjectionMatrix();
       }
       // Where the marble would be with the maze ball in the middle of the window.
-      const seen = rotate(conjugate(page), subtract(state.marble.position, camera.position));
+      const seen = rotate(conjugate(eye), subtract(state.marble.position, camera.position));
       const reach = (-seen.z * Math.tan((FIELD_OF_VIEW * Math.PI) / 360)) / zoom.size();
       shift = framing.follow(
         { x: seen.x / (reach * camera.aspect), y: seen.y / reach },
@@ -183,6 +193,12 @@ export function createView(track: Track, options: ViewOptions = {}): View {
       marble.move(state.marble);
       trackModel.shadeNear(state.marble.position);
       mazeBall.updateMatrixWorld();
+      trackModel.seeThrough.update({
+        eye: camera.position,
+        marble: state.marble.position,
+        fallen: state.progress.status === "fallen",
+        elapsed,
+      });
       confetti.follow(state.progress, elapsed, {
         distance,
         tangent: Math.tan((FIELD_OF_VIEW * Math.PI) / 360),
@@ -208,6 +224,10 @@ export function createView(track: Track, options: ViewOptions = {}): View {
         reflect();
         reflectionIsOld = false;
         framesSinceReflected = 0;
+      }
+      if (!prepared) {
+        prepared = true;
+        trackModel.seeThrough.whileOpen(() => renderer.render(scene, camera));
       }
       renderer.render(scene, camera);
     },

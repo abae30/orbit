@@ -3,6 +3,7 @@ import type { Pose, Vec3 } from "../simulation";
 import { type Piece, type Track, buildTrack } from "../track";
 import { lightBetween } from "./bounce";
 import { createPlastic, createSurroundings } from "./plastic";
+import { type Layers, type SeeThrough, createNearestOnly, createSeeThrough } from "./see-through";
 
 const COLORS: Record<Piece["color"], number> = {
   coral: 0xee6651,
@@ -20,6 +21,8 @@ export interface TrackModel {
   /** Say where in the room the marble is, for it shades what it lies on. */
   shadeNear(marble: Vec3): void;
   setShadowSamples(count: number): void;
+  /** Clears what hides the marble from the player. */
+  seeThrough: SeeThrough;
 }
 
 export function createTrackModel(track: Track): TrackModel {
@@ -30,7 +33,7 @@ export function createTrackModel(track: Track): TrackModel {
   const surroundings = createSurroundings();
   const colors = built.pieces.map((piece) => new Color(COLORS[piece.color]));
   const seen = lightBetween(built.pieces.map((shape, i) => ({ shape, color: colors[i]! })));
-  const material = createPlastic(
+  const plastics = createPlastic(
     surroundings,
     built.pieces.map((piece, i) => ({
       color: colors[i]!,
@@ -40,17 +43,35 @@ export function createTrackModel(track: Track): TrackModel {
       metal: piece.color === "steel",
     })),
   );
+  const nearestOnly = createNearestOnly(surroundings.marble, surroundings);
+  const layers: Layers[] = [];
   for (const [key, indices] of neighbourhoods(built.pieces)) {
-    const mesh = new Mesh(merged(indices.map((i) => ({ piece: built.pieces[i]!, seen: seen[i]!, index: i }))), material);
+    const mesh = new Mesh(merged(indices.map((i) => ({ piece: built.pieces[i]!, seen: seen[i]!, index: i }))), plastics.whole);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.name = `track around ${key}`;
-    onlyThroughTheShell(mesh);
+    // After everything solid, the marble included.
+    const nearest = new Mesh(mesh.geometry, nearestOnly);
+    nearest.renderOrder = 10;
+    const clear = new Mesh(mesh.geometry, plastics.clear);
+    clear.renderOrder = 11;
+    clear.receiveShadow = true;
+    nearest.visible = clear.visible = false;
+    mesh.add(nearest, clear);
+    for (const each of [mesh, nearest, clear]) onlyThroughTheShell(each);
+    layers.push({
+      solid: mesh,
+      open(on) {
+        mesh.material = on ? plastics.solid : plastics.whole;
+        nearest.visible = clear.visible = on;
+      },
+    });
     const { part } = built.pieces[indices[0]!]!;
     (part === null ? group : parts[part]!).add(mesh);
   }
   return {
     group,
+    seeThrough: createSeeThrough(layers, surroundings),
     move(poses) {
       poses.forEach(({ position, orientation }, i) => {
         parts[i]!.position.copy(position);

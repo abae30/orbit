@@ -1,5 +1,5 @@
 import type { Quat, Vec3 } from "../simulation";
-import { conjugate, dot, fromRotationVector, length, multiply, rotate, scale, toRotationVector } from "../simulation/vector";
+import { dot, fromRotationVector, length, multiply, scale } from "../simulation/vector";
 
 /** Standard gravity in the sensor's units, metres per second squared. */
 const G = 9.81;
@@ -18,39 +18,6 @@ export function poseFromAngles(alpha: number, beta: number, gamma: number): Quat
   const about = (x: number, y: number, z: number, degrees: number) =>
     fromRotationVector(scale({ x, y, z }, (degrees * Math.PI) / 180));
   return multiply(multiply(about(0, 0, 1, alpha), about(1, 0, 0, beta)), about(0, 1, 0, gamma));
-}
-
-/**
- * Tells how far the phone has turned since the last reading, as a rotation
- * vector in the screen's axes as it was first held. Bringing the phone back to
- * how it was held adds up to no turn at all.
- */
-export function createTurnReader() {
-  let first: Quat | null = null;
-  let last: Quat | null = null;
-  let paused = false;
-  return {
-    turn(pose: Quat): Vec3 {
-      first ??= pose;
-      if (paused && last) first = multiply(multiply(pose, conjugate(last)), first);
-      if (paused) last = pose;
-      paused = false;
-      const turned = toRotationVector(multiply(pose, conjugate(last ?? pose)));
-      last = pose;
-      return rotate(conjugate(first), turned);
-    },
-    /** Take the way the phone is held now as the one that is level. */
-    level() {
-      first = last;
-    },
-    /**
-     * Leave out however the phone is moved until the next reading. Play goes on
-     * from there as if the phone, and the way that is level, had been carried along.
-     */
-    pause() {
-      paused = true;
-    },
-  };
 }
 
 /**

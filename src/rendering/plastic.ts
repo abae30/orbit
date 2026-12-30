@@ -1,10 +1,23 @@
-import { type Color, DataTexture, FloatType, FrontSide, MeshStandardMaterial, RGBAFormat, Vector3 } from "three";
+import {
+  type Color,
+  CustomBlending,
+  DataTexture,
+  FloatType,
+  FrontSide,
+  MeshStandardMaterial,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  RGBAFormat,
+  SrcAlphaFactor,
+  Vector3,
+} from "three";
 import { MARBLE_RADIUS } from "../dimensions";
 import { DIGIT_PITCH } from "../track";
 import { CELL_WIDTH, MARGIN, SPREAD, digitTexture } from "./numerals";
+import { CLEARNESS, SEE_THROUGH, type SeeThroughUniforms } from "./see-through";
 
 /** What the track's material is told from frame to frame. */
-export interface Surroundings {
+export interface Surroundings extends SeeThroughUniforms {
   /** The marble's centre, in the room. */
   marble: { value: Vector3 };
   digits: { value: DataTexture };
@@ -13,7 +26,12 @@ export interface Surroundings {
 }
 
 export function createSurroundings(): Surroundings {
-  return { marble: { value: new Vector3(0, 1000, 0) }, digits: { value: digitTexture() }, shadowSamples: { value: 1 } };
+  return {
+    marble: { value: new Vector3(0, 1000, 0) },
+    inFront: { value: new Vector3() },
+    digits: { value: digitTexture() },
+    shadowSamples: { value: 1 },
+  };
 }
 
 /** How one piece of the track differs from the others. They all share one material, so any can share a mesh. */
@@ -89,7 +107,9 @@ const VERTEX = /* glsl */ `
 const DECLARATIONS = /* glsl */ `
   ${VARYINGS}
   uniform vec3 marble;
+  uniform vec3 inFront;
   uniform sampler2D digits;
+  ${CLEARNESS}
   #define SPREAD ${SPREAD.toFixed(3)}
 
   float hash(vec3 p) {
@@ -205,6 +225,7 @@ const COLORING = /* glsl */ `
   diffuseColor.rgb *= 1.0 - 0.6 * seam;
   diffuseColor.rgb = mix(diffuseColor.rgb, ink, inked);
   totalEmissiveRadiance *= mix(vec3(1.0), ink, inked);
+  ${SEE_THROUGH}
 `;
 
 const ROUGHNESS = /* glsl */ `
@@ -273,13 +294,38 @@ const SHADE = /* glsl */ `
  * Its geometry needs the attributes `strip`, `seen` and `piece`, the last being an
  * index into `finishes`.
  */
-export function createPlastic(surroundings: Surroundings, finishes: readonly Finish[]): MeshStandardMaterial {
+export function createPlastic(surroundings: Surroundings, finishes: readonly Finish[]): Plastics {
+  const uniforms = { ...surroundings, finishes: { value: finishTexture(finishes) } };
+  return {
+    whole: plastic(uniforms),
+    solid: plastic(uniforms, 1),
+    clear: plastic(uniforms, 2),
+  };
+}
+
+/** One plastic in three parts: all of it as solid, or what is solid and what is clear with a window for the marble. */
+export interface Plastics {
+  whole: MeshStandardMaterial;
+  solid: MeshStandardMaterial;
+  clear: MeshStandardMaterial;
+}
+
+function plastic(uniforms: Record<string, { value: unknown }>, pass?: 1 | 2): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
     roughness: 0.25,
     // The back sides would include the hidden ends of each piece.
     shadowSide: FrontSide,
   });
-  const uniforms = { ...surroundings, finishes: { value: finishTexture(finishes) } };
+  // Part of what tells one compiled shader from another.
+  if (pass) material.defines = { ...material.defines, PASS_: pass };
+  if (pass === 2) {
+    // Never `transparent`, or it would vanish where it is seen through the shell.
+    material.blending = CustomBlending;
+    material.blendSrc = SrcAlphaFactor;
+    material.blendDst = OneMinusSrcAlphaFactor;
+    material.blendSrcAlpha = OneFactor;
+    material.blendDstAlpha = OneMinusSrcAlphaFactor;
+  }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader

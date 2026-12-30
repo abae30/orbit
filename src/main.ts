@@ -1,17 +1,15 @@
 import { connectInput, connectReset } from "./input";
-import { createTurnReader, followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
+import { createHands } from "./input/hands";
+import { createLeveller } from "./input/leveller";
+import { followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
+import { STEERING } from "./input/steering";
 import { type View, createView } from "./rendering";
 import { createResetIcon } from "./reset-icon";
-import { type Progress, type Vec3, createSimulation } from "./simulation";
-import { fromRotationVector, rotate, scale } from "./simulation/vector";
+import { type Progress, type Quat, type Vec3, createSimulation } from "./simulation";
+import { fromRotationVector, rotate } from "./simulation/vector";
 import { firstTrack } from "./track/first-track";
 
-/**
- * How far the maze ball turns for each turn of the phone.
- * Try others by adding, say, ?turn=1.5 to the address.
- */
 const asked = new URLSearchParams(location.search);
-const TURN = Number(asked.get("turn") ?? 1);
 /** Quality adjusts itself unless the address asks for one level, as with ?quality=0 for the best. */
 const LEVEL = asked.has("quality") ? Math.round(Number(asked.get("quality"))) || 0 : undefined;
 
@@ -22,25 +20,27 @@ async function start() {
 
   /** Whether the phone's motion is what turns the maze ball. */
   let moving = false;
-  const hands = createTurnReader();
-  const pageAngle = () => (moving ? (screen.orientation?.angle ?? 0) : 0);
+  const hands = createHands();
+  const toLevel = createLeveller(firstTrack);
   /** From the page's axes to the phone's, which differ once the browser turns the page. */
-  const toPhone = (v: Vec3) =>
-    rotate(fromRotationVector({ x: 0, y: 0, z: (-pageAngle() * Math.PI) / 180 }), v);
-
+  const page = (): Quat =>
+    fromRotationVector({ x: 0, y: 0, z: moving ? (-(screen.orientation?.angle ?? 0) * Math.PI) / 180 : 0 });
+  const toScene = (v: Vec3) => rotate(page(), v);
   connectInput(
     view.canvas,
-    { turn: (by) => simulation.turn(toPhone(by)), shake: (push) => simulation.shake(toPhone(push)) },
+    {
+      turn: (by) => simulation.turn(toScene(by)),
+      shake: (push) => simulation.shake(toScene(push)),
+    },
     view,
   );
   const resetIcon = createResetIcon();
-  connectReset(window, resetIcon, {
-    reset() {
-      hands.level();
-      simulation.reset();
-      view.clearConfetti();
-    },
-  });
+  function reset() {
+    hands.level();
+    simulation.reset();
+    view.clearConfetti();
+  }
+  connectReset(window, resetIcon, { reset });
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) hands.pause();
@@ -72,7 +72,7 @@ async function start() {
           // Some phones go on sending readings to a page that is out of sight.
           if (document.hidden) return;
           moving = true;
-          simulation.turn(scale(hands.turn(pose), TURN));
+          simulation.turn(hands.turn(pose));
         },
       );
       void holdPortrait();
@@ -85,9 +85,10 @@ async function start() {
     const elapsed = Math.max(0, now - last) / 1000;
     last = now;
     const began = performance.now();
+    simulation.turn(hands.pass(elapsed, STEERING.selfLevel > 0 ? toLevel(simulation.state()) : undefined));
     simulation.advance(elapsed);
     const physics = performance.now() - began;
-    view.draw(simulation.state(), elapsed, pageAngle());
+    view.draw(simulation.state(), elapsed, page());
     report?.(elapsed, physics, moving, simulation.state().progress);
     requestAnimationFrame(frame);
   });

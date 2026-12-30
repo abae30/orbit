@@ -170,7 +170,7 @@ function towardsOval(ring: Ring, share: number, lean: number): Ring {
 }
 
 /** The outside of a band around a ribbon, without what lies hidden in the plastic. For collision. */
-export function openBand(rings: readonly Ring[]): Mesh {
+export function openBand(rings: readonly Ring[], hides: (point: OutlinePoint) => boolean): Mesh {
   const vertices = rings.flatMap((ring) =>
     ring.outline.flatMap((point) => Object.values(place(ring, point))),
   );
@@ -182,7 +182,7 @@ export function openBand(rings: readonly Ring[]): Mesh {
   const shown: number[] = [];
   for (let i = 0; i < indices.length; i += 3) {
     const corners = indices.slice(i, i + 3);
-    if (corners.every((corner) => outline[corner % OUTLINE_POINTS]!.side < 0.6)) shown.push(...corners);
+    if (corners.every((corner) => !hides(outline[corner % OUTLINE_POINTS]!))) shown.push(...corners);
   }
   return { vertices: new Float32Array(vertices), indices: new Uint32Array(shown) };
 }
@@ -231,6 +231,17 @@ const SPARING = {
 /** Outline points that every slice keeps: the middles and edges of both sides, and the outermost of the rims. */
 const KEPT = [0, 8, 16, 19, 22, 30, 38, 41, 44];
 
+/** The outermost points of the right and left edges among them. */
+const [RIGHT, LEFT] = [KEPT[3]!, KEPT[7]!];
+
+/** The points from one edge's outermost to the other's over the running surface, left to right. */
+function overOnly<T extends { at: number }>(points: readonly T[]): T[] {
+  return [
+    ...points.filter(({ at }) => at >= LEFT).map((point) => ({ ...point, at: point.at - OUTLINE_POINTS })),
+    ...points.filter(({ at }) => at <= RIGHT),
+  ];
+}
+
 /** How finely the best places for points and slices are sought: this many between any two known ones. */
 const SOUGHT = { across: 2, along: 3 };
 
@@ -277,7 +288,7 @@ function drawnPoints({ outline }: Ring, tolerance: number): DrawnPoint[] {
 }
 
 /** The slices of a ribbon that are enough to draw it, always with its first and last. */
-function drawnSlices(given: readonly Placed[], { support = false, print }: Drawing): Placed[] {
+export function drawnSlices(given: readonly Placed[], prints: readonly Stretch[], support = false): Placed[] {
   const slices = given.flatMap((slice, i): Placed[] => {
     const next = given[i + 1];
     if (!next || slice.ring.lean !== 0 || next.ring.lean !== 0) return [slice];
@@ -309,7 +320,7 @@ function drawnSlices(given: readonly Placed[], { support = false, print }: Drawi
     const [a, b] = [slices[from]!, slices[to]!];
     const long = b.along - a.along;
     if (long > SPARING.length) return false;
-    const printed = print && b.along > print[0] && a.along < print[1];
+    const printed = prints.some(([start, finish]) => b.along > start && a.along < finish);
     if (printed && dot(a.ring.heading, b.ring.heading) < Math.cos(SPARING.printed)) return false;
     const least = Math.cos(long < SPARING.tiny ? Math.PI / 3 : SPARING.turn) - 1e-6;
     const [{ points: p, normals: m }, { points: q, normals: n }] = [known[from]!, known[to]!];
@@ -361,6 +372,8 @@ function joined(a: Row, b: Row): number[] {
   return indices;
 }
 
+export type Stretch = readonly [from: number, to: number];
+
 export interface Drawing {
   /** Whether its start and its finish show, and so need closing. */
   closed: readonly [start: boolean, finish: boolean];
@@ -368,12 +381,18 @@ export interface Drawing {
   hides?: (point: OutlinePoint) => boolean;
   support?: boolean;
   /** Where something is printed on it, from and to so many centimetres along. */
-  print?: readonly [from: number, to: number];
+  print?: Stretch;
+  /**
+   * Draws only the running surface's half of it, out to the middle of each edge. The
+   * other half is another shape. Both need the same slices, so all those given are
+   * used: choose them with `drawnSlices`. The front one closes the ends of both.
+   */
+  half?: "front" | "back";
 }
 
 /** A length of ribbon for drawing. */
 export function drawnRibbon(slices: readonly Placed[], drawing: Drawing): Shape {
-  const { closed, hides = () => false, print } = drawing;
+  const { closed, hides = () => false, print, half } = drawing;
   const vertices: number[] = [];
   const normals: number[] = [];
   const strip: number[] = [];
@@ -386,7 +405,8 @@ export function drawnRibbon(slices: readonly Placed[], drawing: Drawing): Shape 
     return print && along > print[0] && along < print[1] ? SPARING.print : SPARING.across;
   };
   const addRow = ({ ring, along }: Placed, flat?: Vec3): Row => {
-    const row = drawnPoints(ring, tolerance(along)).map((point) => {
+    const points = drawnPoints(ring, tolerance(along));
+    const row = (half && !flat ? overOnly(points) : points).map((point) => {
       vertices.push(...Object.values(place(ring, point)));
       normals.push(...Object.values(flat ?? leaning(ring, point.normal)));
       // A flat end is no side at all, or the mould's line around the edges would run across it.
@@ -395,9 +415,9 @@ export function drawnRibbon(slices: readonly Placed[], drawing: Drawing): Shape 
       if (hides(point)) hidden.add(vertex);
       return { at: point.at, vertex };
     });
-    return [...row, { at: OUTLINE_POINTS, vertex: row[0]!.vertex }];
+    return half && !flat ? row : [...row, { at: OUTLINE_POINTS, vertex: row[0]!.vertex }];
   };
-  const kept = drawnSlices(slices, drawing);
+  const kept = half ? slices : drawnSlices(slices, print ? [print] : [], drawing.support);
   let before = addRow(kept[0]!);
   for (const slice of kept.slice(1)) {
     const row = addRow(slice);
@@ -408,19 +428,14 @@ export function drawnRibbon(slices: readonly Placed[], drawing: Drawing): Shape 
     }
     before = row;
   }
-  // From one edge's outermost point to the other's, over the running surface and beneath it.
-  const [right, left] = [KEPT[3]!, KEPT[7]!];
   const close = (row: Row) => {
-    const over = [
-      ...row.filter(({ at }) => at >= left && at < OUTLINE_POINTS).map(({ at, vertex }) => ({ at: at - OUTLINE_POINTS, vertex })),
-      ...row.filter(({ at }) => at <= right),
-    ];
-    const beneath = row.filter(({ at }) => at >= right && at <= left).map(({ at, vertex }) => ({ at: 2 * right - at, vertex }));
+    const over = overOnly(row.slice(0, -1));
+    const beneath = row.filter(({ at }) => at >= RIGHT && at <= LEFT).map(({ at, vertex }) => ({ at: 2 * RIGHT - at, vertex }));
     return joined(over, beneath.reverse());
   };
   const [head, tail] = [kept[0]!, kept.at(-1)!];
-  if (closed[0]) indices.push(...close(addRow(head, scale(head.ring.heading, -1))).reverse());
-  if (closed[1]) indices.push(...close(addRow(tail, tail.ring.heading)));
+  if (closed[0] && half !== "back") indices.push(...close(addRow(head, scale(head.ring.heading, -1))).reverse());
+  if (closed[1] && half !== "back") indices.push(...close(addRow(tail, tail.ring.heading)));
   return {
     vertices: new Float32Array(vertices),
     normals: new Float32Array(normals),

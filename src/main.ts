@@ -1,9 +1,10 @@
 import { connectInput, connectReset } from "./input";
-import { createGuide } from "./input/guide";
+import { createGuide, createLeveller } from "./input/guide";
 import { FIRST_VERSION, VERSIONS, type Version, createHands } from "./input/hands";
 import { followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
 import { type View, createView } from "./rendering";
 import { createResetIcon } from "./reset-icon";
+import { createSteeringPanel, rememberedSteering } from "./steering-panel";
 import { type Progress, type Quat, type Vec3, createSimulation } from "./simulation";
 import { fromRotationVector, multiply, rotate } from "./simulation/vector";
 import { firstTrack } from "./track/first-track";
@@ -24,8 +25,11 @@ async function start() {
 
   /** Whether the phone's motion is what turns the maze ball. */
   let moving = false;
-  let version = VERSIONS[Number(location.hash.slice(1)) - FIRST_VERSION] ?? VERSIONS[0]!;
-  const hands = createHands(version);
+  let version = VERSIONS[Number(location.hash.slice(1)) - FIRST_VERSION] ?? VERSIONS.find(({ adjustable }) => adjustable)!;
+  const steering = rememberedSteering();
+  const hands = createHands(version, steering);
+  const panel = createSteeringPanel(steering, () => hands.level());
+  const toLevel = createLeveller(firstTrack);
   const touches = new Set<number>();
   /** From the page's axes to the phone's, which differ once the browser turns the page. */
   const page = (): Quat =>
@@ -89,9 +93,12 @@ async function start() {
   let last = performance.now();
   if (handheld) {
     document.body.append(createStartButton());
+    panel.box.hidden = !version.adjustable;
+    document.body.append(panel.box);
     document.body.append(
       createVersionTabs(version, (next) => {
         version = next;
+        panel.box.hidden = !next.adjustable;
         hands.use(next);
         reset();
       }),
@@ -131,7 +138,11 @@ async function start() {
     last = now;
     const began = performance.now();
     if (version.guided) steer(elapsed);
-    else simulation.turn(hands.pass(elapsed));
+    else simulation.turn(hands.pass(elapsed, version.adjustable ? toLevel(simulation.state()) : undefined));
+    if (version.adjustable) {
+      const { right, near } = hands.leans();
+      panel.showTilt(right, near);
+    }
     simulation.advance(elapsed);
     const physics = performance.now() - began;
     view.draw(simulation.state(), elapsed, eye());

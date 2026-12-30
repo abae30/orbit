@@ -1,6 +1,7 @@
 import type { Quat, Vec3 } from "../simulation";
 import type { Push } from "./guide";
-import { conjugate, fromRotationVector, length, multiply, rotate, scale, toRotationVector } from "../simulation/vector";
+import { type Steering, usualSteering } from "./steering";
+import { add, conjugate, fromRotationVector, length, multiply, rotate, scale, subtract, toRotationVector } from "../simulation/vector";
 
 /** What a way of playing is told each time the phone is found to have moved. */
 interface Reading {
@@ -24,8 +25,10 @@ interface Reading {
 interface Feel {
   /** The turn for a movement of the phone. */
   moved(reading: Reading): Vec3;
-  /** The turn for time going by, however still the phone is. */
-  passed?(seconds: number): Vec3;
+  /** The turn for time going by, however still the phone is. `toLevel` is the one that would level the track under the marble. */
+  passed?(seconds: number, toLevel: Vec3): Vec3;
+  /** The phone's tilt in degrees: to the right, and towards the player. */
+  leans?(): Push;
   /** Where the phone's tilt sends the marble. */
   pushes?(): Push;
 }
@@ -36,8 +39,10 @@ export interface Version {
   hint: string;
   /** Whether the player steers the marble, and the maze ball turns by itself. */
   guided?: boolean;
-  /** Starts it afresh, level as the phone is held now. */
-  begin(): Feel;
+  /** Whether the player can adjust it. */
+  adjustable?: boolean;
+  /** Starts it afresh, level as the phone is held now. It goes by `steering` as that changes. */
+  begin(steering: Steering): Feel;
 }
 
 const STILL: Vec3 = { x: 0, y: 0, z: 0 };
@@ -52,9 +57,6 @@ function quickened(speed: number): number {
   const [slow, fast, most] = [40 * DEGREE, 200 * DEGREE, 2.5];
   return 1 + (most - 1) * Math.min(1, Math.max(0, (speed - slow) / (fast - slow)));
 }
-
-/** For steering: radians of tilt that do nothing, turning speed for each one beyond, and the top speed. */
-const STEER = { rest: 4 * DEGREE, gain: 3.5, most: 150 * DEGREE };
 
 /** For steering the marble: radians of tilt that do nothing, and that push it fully. */
 const PUSH = { rest: 3 * DEGREE, full: 20 * DEGREE };
@@ -128,20 +130,27 @@ export const VERSIONS: readonly Version[] = [
   },
   {
     name: "Steer",
-    hint: "Tilt a little and the ball keeps turning that way. Hold level to stop. Reset makes this level.",
-    begin() {
+    hint: "Tilt a little and the ball keeps turning that way. Hold level, and it stops and levels itself.",
+    adjustable: true,
+    begin(steering) {
       let lean = STILL;
+      let turning = STILL;
       return {
         moved({ pose, level }) {
           lean = tiltSince(level.pose, pose);
           return STILL;
         },
-        passed(seconds) {
+        passed(seconds, toLevel) {
           const far = length(lean);
-          if (far <= STEER.rest) return STILL;
-          const speed = Math.min(STEER.most, STEER.gain * (far - STEER.rest));
-          return scale(lean, (speed * seconds) / far);
+          const over = far - steering.deadZone * DEGREE;
+          const speed = Math.min(steering.topSpeed * DEGREE, steering.sensitivity * Math.max(0, over));
+          const wanted = over > 0 ? scale(lean, speed / far) : STILL;
+          const share = steering.smoothness > 0 ? 1 - Math.exp(-seconds / steering.smoothness) : 1;
+          turning = add(turning, scale(subtract(wanted, turning), share));
+          const by = scale(turning, seconds);
+          return over > 0 ? by : add(by, scale(toLevel, 1 - Math.exp(-seconds * steering.selfLevel)));
         },
+        leans: () => ({ right: -lean.z / DEGREE, near: lean.x / DEGREE }),
       };
     },
   },
@@ -206,8 +215,8 @@ function createFacing() {
 const LONGEST = 0.1;
 
 /** Follows the phone, and says how that turns the maze ball. */
-export function createHands(version: Version = VERSIONS[0]!) {
-  let feel = version.begin();
+export function createHands(version: Version = VERSIONS[0]!, steering: Steering = usualSteering()) {
+  let feel = version.begin(steering);
   let facing = createFacing();
   let last: Reading["level"] | null = null;
   let level: Reading["level"] | null = null;
@@ -216,7 +225,7 @@ export function createHands(version: Version = VERSIONS[0]!) {
   /** Take the way the phone is held now as where play begins. */
   function begin() {
     level = last;
-    feel = version.begin();
+    feel = version.begin(steering);
   }
 
   return {
@@ -236,11 +245,13 @@ export function createHands(version: Version = VERSIONS[0]!) {
       return feel.moved({ pose, before, scene, level: level!, seconds: Math.min(LONGEST, seconds), touched });
     },
     /** The turn of the maze ball for time going by. Ask once for each frame. */
-    pass(seconds: number): Vec3 {
-      return paused || !level ? STILL : (feel.passed?.(Math.min(LONGEST, seconds)) ?? STILL);
+    pass(seconds: number, toLevel: Vec3 = STILL): Vec3 {
+      return paused || !level ? STILL : (feel.passed?.(Math.min(LONGEST, seconds), toLevel) ?? STILL);
     },
     /** Where the phone's tilt sends the marble, in a version where the player steers that. */
     pushes: (): Push => (paused ? null : feel.pushes?.()) ?? { right: 0, near: 0 },
+    /** The phone's tilt in degrees, in a version that goes by that. */
+    leans: (): Push => feel.leans?.() ?? { right: 0, near: 0 },
     level: begin,
     /** Leave out however the phone is moved until the next reading, and go on from there. */
     pause() {

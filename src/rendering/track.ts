@@ -30,6 +30,8 @@ export function createTrackModel(track: Track): TrackModel {
       geometry,
       new MeshStandardMaterial({ color: COLORS[piece.color], roughness: 0.45 }),
     );
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     mesh.name = `${piece.section}, step ${piece.step}`;
     (piece.part === null ? group : parts[piece.part]!).add(mesh);
   }

@@ -1,9 +1,10 @@
 import { connectInput, connectReset } from "./input";
-import { VERSIONS, type Version, createHands, followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
+import { FIRST_VERSION, VERSIONS, type Version, createHands } from "./input/hands";
+import { followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
 import { type View, createView } from "./rendering";
 import { createResetIcon } from "./reset-icon";
 import { type Progress, type Quat, type Vec3, createSimulation } from "./simulation";
-import { IDENTITY, conjugate, fromRotationVector, multiply, rotate } from "./simulation/vector";
+import { fromRotationVector, rotate } from "./simulation/vector";
 import { firstTrack } from "./track/first-track";
 
 const asked = new URLSearchParams(location.search);
@@ -17,19 +18,12 @@ async function start() {
 
   /** Whether the phone's motion is what turns the maze ball. */
   let moving = false;
-  let version = VERSIONS[Number(location.hash.slice(1)) - 1] ?? VERSIONS[0]!;
+  const version = VERSIONS[Number(location.hash.slice(1)) - FIRST_VERSION] ?? VERSIONS[0]!;
   const hands = createHands(version);
   const touches = new Set<number>();
-  /** From the page's axes to the scene's. */
-  const eye = (): Quat => {
-    if (!moving) return IDENTITY;
-    const page = fromRotationVector({ x: 0, y: 0, z: (-(screen.orientation?.angle ?? 0) * Math.PI) / 180 });
-    const seen = multiply(hands.eye(), page);
-    if (version.ball !== "room") return seen;
-    // The maze ball takes a moment to catch up with the hand. Were the eye ahead of it,
-    // it would swim about on the screen whenever the phone moves.
-    return multiply(multiply(simulation.state().orientation, conjugate(simulation.asked())), seen);
-  };
+  /** From the page's axes to the phone's, which differ once the browser turns the page. */
+  const eye = (): Quat =>
+    fromRotationVector({ x: 0, y: 0, z: moving ? (-(screen.orientation?.angle ?? 0) * Math.PI) / 180 : 0 });
   const toScene = (v: Vec3) => rotate(eye(), v);
 
   connectInput(
@@ -66,7 +60,6 @@ async function start() {
     document.body.append(createStartButton());
     document.body.append(
       createVersionTabs(version, (next) => {
-        version = next;
         hands.use(next);
         reset();
       }),
@@ -82,17 +75,17 @@ async function start() {
     button.textContent = "Tap to start";
     button.addEventListener("click", () => {
       button.remove();
+      let read = performance.now();
       // Both need the tap itself, so neither may wait for the other.
       const following = followMotion(
-        (jolt) => {
-          const { x, y, z } = rotate(hands.eye(), jolt);
-          simulation.pull({ x, y: y - 981, z });
-        },
+        ({ x, y, z }) => simulation.pull({ x, y: y - 981, z }),
         (pose) => {
           // Some phones go on sending readings to a page that is out of sight.
           if (document.hidden) return;
           moving = true;
-          simulation.turn(hands.turn(pose, touches.size > 0));
+          const now = performance.now();
+          simulation.turn(hands.turn(pose, { seconds: (now - read) / 1000, touched: touches.size > 0 }));
+          read = now;
         },
       );
       void holdPortrait();
@@ -105,6 +98,7 @@ async function start() {
     const elapsed = Math.max(0, now - last) / 1000;
     last = now;
     const began = performance.now();
+    simulation.turn(hands.pass(elapsed));
     simulation.advance(elapsed);
     const physics = performance.now() - began;
     view.draw(simulation.state(), elapsed, eye());
@@ -113,7 +107,7 @@ async function start() {
   });
 }
 
-/** Tabs to compare the ways to play. The address keeps the present one, as in #3. */
+/** Tabs to compare the ways to play. The address keeps the present one, as in #7. */
 function createVersionTabs(present: Version, choose: (version: Version) => void) {
   const box = document.createElement("nav");
   box.className = "versions";
@@ -121,10 +115,11 @@ function createVersionTabs(present: Version, choose: (version: Version) => void)
   const row = document.createElement("div");
   const tabs = VERSIONS.map((version, i) => {
     const tab = document.createElement("button");
-    tab.textContent = String(i + 1);
-    tab.setAttribute("aria-label", `Version ${i + 1}: ${version.name}`);
+    const number = i + FIRST_VERSION;
+    tab.textContent = String(number);
+    tab.setAttribute("aria-label", `Version ${number}: ${version.name}`);
     tab.addEventListener("click", () => {
-      history.replaceState(null, "", `#${i + 1}`);
+      history.replaceState(null, "", `#${number}`);
       show(version);
       choose(version);
     });

@@ -91,7 +91,7 @@ export interface Track {
   sections: readonly Section[];
 }
 
-/** A short length of track, or something that holds it, drawn as one mesh. */
+/** One step's length of track, or something that holds it, as a shape for drawing. */
 export interface Piece extends Shape {
   section: string;
   /** What it is, unless it is a length of the track itself. */
@@ -100,7 +100,7 @@ export interface Piece extends Shape {
   step: number;
   /** Which of the track's moving parts it belongs to, if any, as an index. */
   part: number | null;
-  /** The number of its step, where it reaches near enough to show some of it. */
+  /** The number of its step, if it wears it. */
   number: StepNumber | null;
   /** Whether it meets another section's ribbon at its start and at its end. */
   seams: readonly [start: boolean, end: boolean];
@@ -113,6 +113,14 @@ export interface StepNumber {
   along: number;
   /** Its height, across the track. */
   size: number;
+}
+
+/** From the middle of one digit to the next, as a share of their height. */
+export const DIGIT_PITCH = 0.72;
+
+/** How far a number reaches along the track, as a share of its height. */
+function numberWidth(value: number): number {
+  return (String(value).length - 1) * DIGIT_PITCH + 0.64;
 }
 
 /** A spot on the running surface, below a marble. */
@@ -153,10 +161,10 @@ export interface BuiltTrack {
 
 /** How far from the middle of the running surface to look for a marble. */
 const REACH = 3;
-/** Longest a drawn piece may be. */
-const PIECE_LENGTH = 1.6;
-/** From the start of a step to the middle of its number. */
+/** From the start of a step to the middle of its number, unless three digits need more. */
 const NUMBER_AT = 1;
+/** From the start of a step to a long number's first digit. */
+const NUMBER_FROM = 0.2;
 /** Most of a number's height, and the most of the track's width that it takes up. */
 const NUMBER_SIZE = { most: 1.05, share: 0.56 };
 
@@ -185,8 +193,20 @@ interface Link {
   part: number | null;
 }
 
-/** Works out every shape of a track from its one description. */
+const builtBefore = new WeakMap<readonly Section[], BuiltTrack>();
+
+/**
+ * Works out every shape of a track from its one description, which must not change
+ * afterwards. A long track takes a while, so whoever asks for the same one again,
+ * such as a reset, shares the first answer.
+ */
 export function buildTrack(sections: readonly Section[]): BuiltTrack {
+  let built = builtBefore.get(sections);
+  if (!built) builtBefore.set(sections, (built = build(sections)));
+  return built;
+}
+
+function build(sections: readonly Section[]): BuiltTrack {
   const links = linkUp(sections);
   const fixed = links.filter(({ part }) => part === null);
   const hinges = sections.flatMap(({ hinge }) => hinge ?? []);
@@ -208,15 +228,17 @@ export function buildTrack(sections: readonly Section[]): BuiltTrack {
       ...ribbons(links).map((ribbon) => solidRibbon([ribbon[0]!.from, ...ribbon.map(({ to }) => to)].map(({ ring }) => ring))),
       ...fittings.filter((fitting) => fitting.part === part).map(({ solid }) => solid),
     ]);
+  const lookBelow = finder(fixed);
+  const lookBelowPart = moving.map(finder);
   return {
     solid: solidMesh(fixed, null),
     parts: hinges.map((hinge, i) => ({ hinge, solid: solidMesh(moving[i]!, i) })),
     pieces,
     below(marble, parts) {
-      let best = findBelow(fixed, marble);
-      moving.forEach((links, i) => {
+      let best = lookBelow(marble);
+      lookBelowPart.forEach((look, i) => {
         const pose = parts?.[i];
-        const spot = findBelow(links, pose ? seenFrom(pose, marble) : marble);
+        const spot = look(pose ? seenFrom(pose, marble) : marble);
         if (!spot || (best && best.gap <= spot.gap)) return;
         best = pose ? carried(spot, pose) : spot;
       });
@@ -273,48 +295,36 @@ function ribbons(links: readonly Link[]): Link[][] {
   return runs;
 }
 
-/** Groups neighbours into runs no longer than a piece may be, ending where `cut` says so too. */
-function divide<T>(items: readonly T[], ends: (item: T) => [number, number], cut: (head: T, item: T) => boolean) {
-  const runs: T[][] = [];
-  for (const item of items) {
-    const head = runs.at(-1)?.[0];
-    if (head && !cut(head, item) && ends(item)[1] - ends(head)[0] <= PIECE_LENGTH) runs.at(-1)!.push(item);
-    else runs.push([item]);
-  }
-  return runs;
-}
-
-/** One section's own ribbon, in short pieces that never cross a step. */
+/** One section's own ribbon, in a piece for every step. */
 function drawnTrack(links: readonly Link[]): Piece[] {
-  const runs = divide(
-    links,
-    ({ from, to }) => [from.travelled, to.travelled],
-    (head, link) => head.from.step !== link.from.step,
-  );
-  let start = links[0]!.from;
+  const runs: Link[][] = [];
+  for (const link of links) {
+    if (runs.at(-1)?.[0]!.from.step === link.from.step) runs.at(-1)!.push(link);
+    else runs.push([link]);
+  }
   return runs.map((run, i): Piece => {
-    const head = run[0]!;
-    const { section, step } = head.from;
-    if (step !== start.step) start = head.from;
-    const from = head.from.travelled - start.travelled;
-    const to = run.at(-1)!.to.travelled - start.travelled;
+    const start = run[0]!.from;
+    const { section, step } = start;
+    const startsRibbon = run[0]!.startsRibbon;
+    const endsRibbon = run.at(-1)!.endsRibbon;
     const width = sliceAt(links, start.travelled + NUMBER_AT).outline.reduce((most, { x }) => Math.max(most, 2 * x), 0);
     const size = Math.min(NUMBER_SIZE.most, NUMBER_SIZE.share * width);
-    let slices = [head.from, ...run.map((link) => link.to)].map(
+    let slices = [start, ...run.map((link) => link.to)].map(
       ({ ring, travelled }): Placed => ({ ring, along: travelled - start.travelled }),
     );
-    if (head.startsRibbon) slices = section.tongue ? tongued(slices) : rounded(slices);
-    if (run.at(-1)!.endsRibbon) slices = rounded(slices, true);
+    if (startsRibbon) slices = section.tongue ? tongued(slices) : rounded(slices);
+    if (endsRibbon) slices = rounded(slices, true);
+    const reach = (numberWidth(step) / 2) * size;
+    const along = Math.max(NUMBER_AT, NUMBER_FROM + reach);
     return {
-      ...drawnRibbon(slices),
+      ...drawnRibbon(slices, { closed: [startsRibbon, endsRibbon], print: [along - reach, along + reach] }),
       section: section.name,
       fitting: null,
       color: section.color,
       step,
-      part: head.part,
-      // Two digits are about as wide as they are high.
-      number: from < NUMBER_AT + size && to > NUMBER_AT - size ? { value: step, along: NUMBER_AT, size } : null,
-      seams: [i === 0 && !head.startsRibbon, i + 1 === runs.length && !run.at(-1)!.endsRibbon],
+      part: run[0]!.part,
+      number: { value: step, along, size },
+      seams: [i === 0 && !startsRibbon, i + 1 === runs.length && !endsRibbon],
     };
   });
 }
@@ -354,7 +364,7 @@ function fittingsOf(section: Section, own: readonly Link[], fixed: readonly Link
   };
   const addBand = (fitting: "joint" | "support", color: TrackColor, links: readonly Link[], at: number, size: typeof JOINT) => {
     const slices = band(links, at, size);
-    add(fitting, color, part, openBand(slices.map(({ ring }) => ring)), [drawnRibbon(slices)]);
+    add(fitting, color, part, openBand(slices.map(({ ring }) => ring)), [drawnRibbon(slices, { closed: [false, false], hides: sunken })]);
   };
 
   if (part === null && !own[0]!.startsRibbon) {
@@ -371,11 +381,9 @@ function fittingsOf(section: Section, own: readonly Link[], fixed: readonly Link
     });
     // The marble cannot reach where the foot spreads, so only the drawing has it.
     const drawn = stands ? footed(slices) : slices;
-    const pairs = drawn.slice(1).map((to, i): [Placed, Placed] => [drawn[i]!, to]);
-    const runs = divide(pairs, ([from, to]) => [from.along, to.along], () => false);
     // What is sunk into the track would press on a marble rolling over it.
     const shown = slices.filter(({ along }) => along >= sunk).map(({ ring }) => ring);
-    add("support", "off-white", null, solidRibbon(shown), runs.map((run) => drawnRibbon([run[0]![0], ...run.map(([, to]) => to)])));
+    add("support", "off-white", null, solidRibbon(shown), [drawnRibbon(drawn, { closed: [sunk === 0, true], support: true })]);
     if (!grips) continue;
     const away = ({ from }: Link) => length(subtract(from.ring.at, grips.at));
     const nearest = own.reduce((best, link) => (away(link) < away(best) ? link : best));
@@ -415,6 +423,9 @@ function sliceAt(links: readonly Link[], travelled: number): Ring {
   return between(from.ring, to.ring, Math.min(1, Math.max(0, t)));
 }
 
+/** Where a band lies inside the plastic it goes around, all along it. */
+const sunken = ({ side }: OutlinePoint) => side > 0.8;
+
 /**
  * A band around the underside and edges of the track, which leaves the running
  * surface as it is: there it stays just inside the plastic.
@@ -447,13 +458,38 @@ function carried(spot: Spot, { position, orientation }: Pose): Spot {
   };
 }
 
+/** Width in centimetres of the cells into which the space around a track is divided. */
+const CELL = 1.5;
+
+/**
+ * Finds the running surface beneath a marble, which happens at every step of the
+ * physics. However long the track, only what is within reach of the marble's cell
+ * is looked through. Each cell's list is made the first time a marble enters it.
+ */
+function finder(links: readonly Link[]): (marble: Vec3) => Spot | null {
+  const cells = new Map<number, Link[]>();
+  const reach = REACH + (CELL * Math.sqrt(3)) / 2;
+  return (marble) => {
+    const [x, y, z] = [marble.x, marble.y, marble.z].map((v) => Math.floor(v / CELL)) as [number, number, number];
+    // A marble cannot be a thousand cells away.
+    const key = ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
+    let near = cells.get(key);
+    if (!near) {
+      const middle = scale({ x: x + 0.5, y: y + 0.5, z: z + 0.5 }, CELL);
+      near = links.filter(({ from }) => length(subtract(from.ring.at, middle)) <= reach);
+      cells.set(key, near);
+    }
+    return findBelow(near, marble);
+  };
+}
+
 function findBelow(links: readonly Link[], marble: Vec3): Spot | null {
   let best: Spot | null = null;
   for (const { from, to } of links) {
     const a = from.ring;
     const b = to.ring;
     const offset = subtract(marble, a.at);
-    if (length(offset) > REACH) continue;
+    if (dot(offset, offset) > REACH * REACH) continue;
     // Between the two slices, allowing for them not being parallel.
     const past = dot(offset, a.heading);
     const short = -dot(subtract(marble, b.at), b.heading);

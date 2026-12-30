@@ -1,5 +1,18 @@
-import { type Vec3, add, cross, scale, unit } from "../simulation/vector";
-import { type Ring, OUTLINE_POINTS, between, cap, narrowed, place, swollen, turned, wall } from "./ribbon";
+import { type Vec3, add, cross, dot, scale, unit } from "../simulation/vector";
+import {
+  type OutlinePoint,
+  type Ring,
+  OUTLINE_POINTS,
+  between,
+  cap,
+  curvedBetween,
+  narrowed,
+  onOutline,
+  place,
+  swollen,
+  turned,
+  wall,
+} from "./ribbon";
 
 export interface Mesh {
   vertices: Float32Array;
@@ -186,35 +199,228 @@ export function solidRibbon(rings: readonly Ring[]): Mesh {
   return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices) };
 }
 
+/**
+ * What a drawn ribbon may leave out. The marble's own surface is far finer, or it
+ * would rattle, but the eye cannot tell once normals are blended from point to point.
+ */
+const SPARING = {
+  /** Centimetres by which a face may miss the true shape, across a slice and along the ribbon. */
+  across: 0.022,
+  along: 0.005,
+  /** What `along` is for a support: nothing there is long and evenly curved enough to show a corner. */
+  support: 0.009,
+  /** Radians by which its blended normal may be off, across a slice. More, and highlights change their shape. */
+  gloss: 0.05,
+  /** Most that the surface turns between neighbouring points, in radians: across, and along. */
+  bend: 0.8,
+  turn: 0.4,
+  /** Faces shorter than this, in centimetres, may turn further along the ribbon: they are a pixel or two. */
+  tiny: 0.09,
+  /** Most that the ribbon itself turns along a face with print on it, or the print would bend at the seams. */
+  printed: 0.07,
+  /** What `across` is at a closed end, where the outline itself is the edge that shows, and how near to it that holds. */
+  end: 0.003,
+  nearEnd: 0.06,
+  /** And where one ribbon carries on from another, for the line between them shows, and under print. */
+  seam: 0.006,
+  print: 0.014,
+  /** Longest face, in centimetres. Shade is worked out only at the points, so it needs enough of them. */
+  length: 0.8,
+};
+
+/** Outline points that every slice keeps: the middles and edges of both sides, and the outermost of the rims. */
+const KEPT = [0, 8, 16, 19, 22, 30, 38, 41, 44];
+
+/** How finely the best places for points and slices are sought: this many between any two known ones. */
+const SOUGHT = { across: 2, along: 3 };
+
+/** A point of a slice's outline, and where on it: between the 2nd and 3rd points is 1.5. */
+interface DrawnPoint extends OutlinePoint {
+  at: number;
+}
+
+/**
+ * The points around a slice that are enough to draw it. They follow from the slice
+ * and the tolerance alone, so two ribbons that share a slice also share its points and leave no crack.
+ */
+function drawnPoints({ outline }: Ring, tolerance: number): DrawnPoint[] {
+  const all = Array.from({ length: OUTLINE_POINTS * SOUGHT.across + 1 }, (_, i) => onOutline(outline, i / SOUGHT.across));
+  const enough = (from: number, to: number) => {
+    const [a, b] = [all[from]!, all[to]!];
+    if (a.normal.x * b.normal.x + a.normal.y * b.normal.y < Math.cos(SPARING.bend)) return false;
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const size = Math.hypot(dx, dy) || 1;
+    for (let i = Math.min(from, to) + 1; i < Math.max(from, to); i++) {
+      const p = all[i]!;
+      if (Math.abs((p.x - a.x) * dy - (p.y - a.y) * dx) / size > tolerance) return false;
+      const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / size ** 2;
+      const [nx, ny] = [a.normal.x + (b.normal.x - a.normal.x) * t, a.normal.y + (b.normal.y - a.normal.y) * t];
+      if (Math.abs(nx * p.normal.y - ny * p.normal.x) > SPARING.gloss * Math.hypot(nx, ny)) return false;
+    }
+    return true;
+  };
+  const kept = KEPT.map((i) => i * SOUGHT.across);
+  const points = new Set(kept);
+  kept.slice(1).forEach((end, i) => {
+    // Always outwards from the middle of a side or edge, so that left and right match.
+    const [start, finish] = i % 2 ? [kept[i]!, end] : [end, kept[i]!];
+    const onwards = Math.sign(finish - start);
+    for (let from = start; from !== finish; ) {
+      let to = from + onwards;
+      while (to !== finish && enough(from, to + onwards)) to += onwards;
+      points.add(to);
+      from = to;
+    }
+  });
+  points.delete(OUTLINE_POINTS * SOUGHT.across);
+  return [...points].sort((a, b) => a - b).map((i) => ({ ...all[i]!, at: i / SOUGHT.across }));
+}
+
+/** The slices of a ribbon that are enough to draw it, always with its first and last. */
+function drawnSlices(given: readonly Placed[], { support = false, print }: Drawing): Placed[] {
+  const slices = given.flatMap((slice, i): Placed[] => {
+    const next = given[i + 1];
+    if (!next || slice.ring.lean !== 0 || next.ring.lean !== 0) return [slice];
+    return Array.from({ length: SOUGHT.along }, (_, j) => {
+      const t = j / SOUGHT.along;
+      return j === 0
+        ? slice
+        : { ring: curvedBetween(slice.ring, next.ring, t), along: slice.along + (next.along - slice.along) * t };
+    });
+  });
+  const tolerance = support ? SPARING.support : SPARING.along;
+  // Plain numbers, three for each point: a long track has half a million of these.
+  const known = slices.map(({ ring }) => {
+    const points = new Float64Array(3 * OUTLINE_POINTS);
+    const normals = new Float64Array(3 * OUTLINE_POINTS);
+    const { at, right, up, heading, lean } = ring;
+    const square = Math.sqrt(1 - lean ** 2);
+    ring.outline.forEach(({ x, y, normal }, i) => {
+      points[3 * i] = at.x + right.x * x + up.x * y;
+      points[3 * i + 1] = at.y + right.y * x + up.y * y;
+      points[3 * i + 2] = at.z + right.z * x + up.z * y;
+      normals[3 * i] = (right.x * normal.x + up.x * normal.y) * square + heading.x * lean;
+      normals[3 * i + 1] = (right.y * normal.x + up.y * normal.y) * square + heading.y * lean;
+      normals[3 * i + 2] = (right.z * normal.x + up.z * normal.y) * square + heading.z * lean;
+    });
+    return { points, normals };
+  });
+  const enough = (from: number, to: number) => {
+    const [a, b] = [slices[from]!, slices[to]!];
+    const long = b.along - a.along;
+    if (long > SPARING.length) return false;
+    const printed = print && b.along > print[0] && a.along < print[1];
+    if (printed && dot(a.ring.heading, b.ring.heading) < Math.cos(SPARING.printed)) return false;
+    const least = Math.cos(long < SPARING.tiny ? Math.PI / 3 : SPARING.turn) - 1e-6;
+    const [{ points: p, normals: m }, { points: q, normals: n }] = [known[from]!, known[to]!];
+    for (let k = 0; k < p.length; k += 3) {
+      if (m[k]! * n[k]! + m[k + 1]! * n[k + 1]! + m[k + 2]! * n[k + 2]! < least) return false;
+      const [px, py, pz] = [p[k]!, p[k + 1]!, p[k + 2]!];
+      const [cx, cy, cz] = [q[k]! - px, q[k + 1]! - py, q[k + 2]! - pz];
+      const chord = cx * cx + cy * cy + cz * cz || 1;
+      for (let i = from + 1; i < to; i++) {
+        const { points } = known[i]!;
+        const [x, y, z] = [points[k]! - px, points[k + 1]! - py, points[k + 2]! - pz];
+        // How far it is from the straight line between the two.
+        const t = (x * cx + y * cy + z * cz) / chord;
+        const aside = (x - t * cx) ** 2 + (y - t * cy) ** 2 + (z - t * cz) ** 2;
+        if (aside > tolerance ** 2) return false;
+      }
+    }
+    return true;
+  };
+  const kept = [slices[0]!];
+  for (let from = 0; from < slices.length - 1; ) {
+    let to = from + 1;
+    while (to + 1 < slices.length && enough(from, to + 1)) to++;
+    kept.push(slices[to]!);
+    from = to;
+  }
+  return kept;
+}
+
+/** Which way a slice's surface faces, where its end is being rounded off too. */
+function leaning(ring: Ring, normal: OutlinePoint["normal"]): Vec3 {
+  return add(scale(turned(ring, normal), Math.sqrt(1 - ring.lean ** 2)), scale(ring.heading, ring.lean));
+}
+
+/** A row of vertices by where each is along the row, for joining to another row. */
+type Row = { at: number; vertex: number }[];
+
+/** Fills the space between two rows that start and end together, however many points each has. */
+function joined(a: Row, b: Row): number[] {
+  const indices: number[] = [];
+  for (let i = 0, j = 0; i + 1 < a.length || j + 1 < b.length; ) {
+    const [p, q] = [a[i + 1], b[j + 1]];
+    const next = p && (!q || p.at <= q.at) ? p : q!;
+    const [first, second, third] = [a[i]!.vertex, next.vertex, b[j]!.vertex];
+    if (first !== second && second !== third && third !== first) indices.push(first, second, third);
+    if (next === p) i++;
+    else j++;
+  }
+  return indices;
+}
+
+export interface Drawing {
+  /** Whether its start and its finish show, and so need closing. */
+  closed: readonly [start: boolean, finish: boolean];
+  /** Leaves out the faces that have this at all their corners. */
+  hides?: (point: OutlinePoint) => boolean;
+  support?: boolean;
+  /** Where something is printed on it, from and to so many centimetres along. */
+  print?: readonly [from: number, to: number];
+}
+
 /** A length of ribbon for drawing. */
-export function drawnRibbon(slices: readonly Placed[]): Shape {
+export function drawnRibbon(slices: readonly Placed[], drawing: Drawing): Shape {
+  const { closed, hides = () => false, print } = drawing;
   const vertices: number[] = [];
   const normals: number[] = [];
   const strip: number[] = [];
   const indices: number[] = [];
-  const addRing = ({ ring, along }: Placed, flat?: Vec3) => {
-    const square = Math.sqrt(1 - ring.lean ** 2);
-    for (const point of ring.outline) {
+  const hidden = new Set<number>();
+  const ends = [slices[0]!.along, slices.at(-1)!.along] as const;
+  const tolerance = (along: number) => {
+    if (ends.some((end, i) => closed[i] && Math.abs(end - along) < SPARING.nearEnd)) return SPARING.end;
+    if (ends.includes(along)) return SPARING.seam;
+    return print && along > print[0] && along < print[1] ? SPARING.print : SPARING.across;
+  };
+  const addRow = ({ ring, along }: Placed, flat?: Vec3): Row => {
+    const row = drawnPoints(ring, tolerance(along)).map((point) => {
       vertices.push(...Object.values(place(ring, point)));
-      const normal =
-        flat ?? add(scale(turned(ring, point.normal), square), scale(ring.heading, ring.lean));
-      normals.push(...Object.values(normal));
+      normals.push(...Object.values(flat ?? leaning(ring, point.normal)));
       // A flat end is no side at all, or the mould's line around the edges would run across it.
       strip.push(point.x, along, flat ? 0.5 : point.side, ring.thickness);
-    }
-    return vertices.length / 3 - OUTLINE_POINTS;
+      const vertex = vertices.length / 3 - 1;
+      if (hides(point)) hidden.add(vertex);
+      return { at: point.at, vertex };
+    });
+    return [...row, { at: OUTLINE_POINTS, vertex: row[0]!.vertex }];
   };
-  const head = slices[0]!;
-  const tail = slices.at(-1)!;
-  let first = addRing(head);
-  for (const slice of slices.slice(1)) {
-    const second = addRing(slice);
-    indices.push(...wall(first, second));
-    first = second;
+  const kept = drawnSlices(slices, drawing);
+  let before = addRow(kept[0]!);
+  for (const slice of kept.slice(1)) {
+    const row = addRow(slice);
+    const faces = joined(before, row);
+    for (let k = 0; k < faces.length; k += 3) {
+      const [a, b, c] = [faces[k]!, faces[k + 1]!, faces[k + 2]!];
+      if (!hidden.has(a) || !hidden.has(b) || !hidden.has(c)) indices.push(a, b, c);
+    }
+    before = row;
   }
-  // Closed at both ends, even where it joins the next.
-  indices.push(...cap(addRing(head, scale(head.ring.heading, -1)), "start"));
-  indices.push(...cap(addRing(tail, tail.ring.heading), "finish"));
+  // From one edge's outermost point to the other's, over the running surface and beneath it.
+  const [right, left] = [KEPT[3]!, KEPT[7]!];
+  const close = (row: Row) => {
+    const over = [
+      ...row.filter(({ at }) => at >= left && at < OUTLINE_POINTS).map(({ at, vertex }) => ({ at: at - OUTLINE_POINTS, vertex })),
+      ...row.filter(({ at }) => at <= right),
+    ];
+    const beneath = row.filter(({ at }) => at >= right && at <= left).map(({ at, vertex }) => ({ at: 2 * right - at, vertex }));
+    return joined(over, beneath.reverse());
+  };
+  const [head, tail] = [kept[0]!, kept.at(-1)!];
+  if (closed[0]) indices.push(...close(addRow(head, scale(head.ring.heading, -1))).reverse());
+  if (closed[1]) indices.push(...close(addRow(tail, tail.ring.heading)));
   return {
     vertices: new Float32Array(vertices),
     normals: new Float32Array(normals),

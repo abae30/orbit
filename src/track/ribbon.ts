@@ -179,6 +179,46 @@ export function between(a: Ring, b: Ring, t: number): Ring {
   };
 }
 
+/** Like `between`, but it keeps to the curve that the ribbon follows instead of cutting its corners. */
+export function curvedBetween(a: Ring, b: Ring, t: number): Ring {
+  const tangent = length(subtract(b.at, a.at));
+  const [t2, t3] = [t * t, t * t * t];
+  const at = add(
+    lerp(a.at, b.at, 3 * t2 - 2 * t3),
+    add(scale(a.heading, tangent * (t3 - 2 * t2 + t)), scale(b.heading, tangent * (t3 - t2))),
+  );
+  return { ...between(a, b, t), at };
+}
+
+/** A point part of the way from one of an outline to the next, on the curve through them. */
+export function onOutline(outline: readonly OutlinePoint[], index: number): OutlinePoint {
+  const first = Math.floor(index);
+  const p = outline[first % outline.length]!;
+  const t = index - first;
+  if (t === 0) return p;
+  const q = outline[(first + 1) % outline.length]!;
+  const [x, y] = [q.x - p.x, q.y - p.y];
+  const chord = Math.hypot(x, y) || 1;
+  const mix = (a: number, b: number) => a + (b - a) * t;
+  const normal = { x: mix(p.normal.x, q.normal.x), y: mix(p.normal.y, q.normal.y) };
+  const size = Math.hypot(normal.x, normal.y) || 1;
+  const result = {
+    x: mix(p.x, q.x),
+    y: mix(p.y, q.y),
+    normal: { x: normal.x / size, y: normal.y / size },
+    side: mix(p.side, q.side),
+  };
+  // Where the outline is stretched, it no longer runs square to its normals, so they do not tell how it curves.
+  const alongIt = (n: Point) => (x * n.y - y * n.x) / chord;
+  if (alongIt(p.normal) > 0.92 && alongIt(q.normal) > 0.92) {
+    const [leave, arrive] = [chord * t * (1 - t) ** 2, -chord * t * t * (1 - t)];
+    const eased = 3 * t * t - 2 * t ** 3;
+    result.x = p.x + x * eased + p.normal.y * leave + q.normal.y * arrive;
+    result.y = p.y + y * eased - p.normal.x * leave - q.normal.x * arrive;
+  }
+  return result;
+}
+
 /** The same slice with its edges cut off, each by some distance. What is left lies as it did. */
 export function narrowed(ring: Ring, by: number): Ring {
   const edge = ring.surface.at(-1)!;

@@ -6,17 +6,18 @@ import { firstTrack } from "./track/first-track";
 async function start() {
   const view = createView(firstTrack);
   const simulation = await createSimulation({ track: firstTrack });
-  connectInput(view.canvas, simulation, view.shellRadius);
+  connectInput(view.canvas, simulation, view);
 
   let last = performance.now();
-  view.draw(simulation.state());
+  view.draw(simulation.state(), 0);
   // Nothing is on the page until the maze ball has been drawn once.
   document.body.append(view.canvas);
 
   requestAnimationFrame(function frame(now) {
-    simulation.advance(Math.max(0, now - last) / 1000);
+    const elapsed = Math.max(0, now - last) / 1000;
     last = now;
-    view.draw(simulation.state());
+    simulation.advance(elapsed);
+    view.draw(simulation.state(), elapsed);
     requestAnimationFrame(frame);
   });
 }

@@ -186,10 +186,9 @@ function drawnPiece(links: Link[]): Piece {
     indices.push(...wall(first, second));
     first = second;
   }
-  if (head.startsRibbon) {
-    indices.push(...cap(addRing(head.from, scale(head.from.ring.heading, -1)), "start"));
-  }
-  if (tail.endsRibbon) indices.push(...cap(addRing(tail.to, tail.to.ring.heading), "finish"));
+  // Closed at both ends, even where it joins the next: that one may have faded.
+  indices.push(...cap(addRing(head.from, scale(head.from.ring.heading, -1)), "start"));
+  indices.push(...cap(addRing(tail.to, tail.to.ring.heading), "finish"));
   return {
     section: head.from.section.name,
     color: head.from.section.color,

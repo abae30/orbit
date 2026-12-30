@@ -1,8 +1,17 @@
+import type { View } from "../rendering";
 import type { Simulation } from "../simulation";
 import { createShakeDetector } from "./shaking";
 
 /** Drags that begin beyond this share of the shell's radius Twist it. */
 const EDGE = 0.85;
+/** How fast scrolling zooms, per pixel scrolled. About one tenth for a notch of a mouse wheel. */
+const SCROLL_ZOOM = 0.001;
+/** The same for a trackpad pinch, whose movements are reported as far smaller. */
+const PINCH_ZOOM = 0.01;
+/** Pixels in each unit a wheel may count in: pixels, lines and pages. */
+const WHEEL_UNITS = [1, 33, 800];
+/** Fingers nearer than this many pixels are taken to be this far apart, so none can throw the zoom. */
+const CLOSEST_FINGERS = 30;
 
 /** Screen pixels, x right and y down. */
 interface Point {
@@ -11,14 +20,14 @@ interface Point {
 }
 
 /**
- * Turns pointer drags on `surface` into commands. `shellRadius` gives the
- * shell's present size in pixels, so it keeps up with the pointer; the shell is
- * always in the middle of the surface.
+ * Turns pointer drags on `surface` into commands, and scrolling and pinching
+ * into zoom. The view gives the shell's present size in pixels, so it keeps up
+ * with the pointer; the shell is always in the middle of the surface.
  */
 export function connectInput(
   surface: HTMLElement,
   commands: Pick<Simulation, "turn" | "shake">,
-  shellRadius: () => number,
+  view: Pick<View, "shellRadius" | "zoom">,
 ): void {
   /** Where each finger or mouse holding the maze ball is: two at most. */
   const held = new Map<number, Point>();
@@ -32,7 +41,7 @@ export function connectInput(
 
   function beginDrag(at: Point, time: number): OneFingerDrag {
     return {
-      twists: length(fromCentre(at)) > EDGE * shellRadius(),
+      twists: length(fromCentre(at)) > EDGE * view.shellRadius(),
       noticeShake: createShakeDetector(time),
     };
   }
@@ -42,7 +51,7 @@ export function connectInput(
   }
 
   function moveOne({ twists, noticeShake }: OneFingerDrag, from: Point, to: Point, time: number) {
-    const radius = shellRadius();
+    const radius = view.shellRadius();
     const right = (to.x - from.x) / radius;
     const down = (to.y - from.y) / radius;
     if (twists) {
@@ -62,6 +71,9 @@ export function connectInput(
   /** `before` and `after` run from one finger to the other. */
   function moveTwo(before: Point, after: Point) {
     commands.turn({ x: 0, y: 0, z: angleBetween(before, after) });
+    view.zoom(
+      Math.max(CLOSEST_FINGERS, length(after)) / Math.max(CLOSEST_FINGERS, length(before)),
+    );
   }
 
   surface.addEventListener("pointerdown", (event) => {
@@ -86,6 +98,32 @@ export function connectInput(
   surface.addEventListener("lostpointercapture", (event) => {
     if (held.delete(event.pointerId)) regrip(event.timeStamp / 1000);
   });
+
+  // Listeners must say they are not passive to stop the browser zooming the page itself.
+  const active = { passive: false };
+
+  surface.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+      const scrolled = event.deltaY * (WHEEL_UNITS[event.deltaMode] ?? 1);
+      // Browsers report a trackpad pinch as a wheel with ctrl held.
+      view.zoom(Math.exp(-scrolled * (event.ctrlKey ? PINCH_ZOOM : SCROLL_ZOOM)));
+    },
+    active,
+  );
+
+  // Safari alone reports a trackpad pinch this way, as the scale since it began.
+  let pinched = 1;
+  const pinch = (event: Event) => {
+    event.preventDefault();
+    const { scale } = event as Event & { scale: number };
+    // On a touchscreen it does so on top of the pointer events, which already zoom.
+    if (event.type === "gesturechange" && held.size === 0) view.zoom(scale / pinched);
+    pinched = scale;
+  };
+  surface.addEventListener("gesturestart", pinch, active);
+  surface.addEventListener("gesturechange", pinch, active);
 }
 
 interface OneFingerDrag {

@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial } from "three";
 import { type Track, type TrackColor, buildTrack } from "../track";
+import type { FadingMesh } from "./fade";
 
 const COLORS: Record<TrackColor, number> = {
   coral: 0xf0705a,
@@ -9,7 +10,7 @@ const COLORS: Record<TrackColor, number> = {
 };
 
 /** One mesh, with its own material, for every piece of the track. */
-export function createTrackPieces(track: Track): Mesh[] {
+export function createTrackPieces(track: Track): FadingMesh[] {
   return buildTrack(track.sections).pieces.map((piece) => {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(piece.vertices, 3));

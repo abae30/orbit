@@ -4,8 +4,15 @@ import { type Held, createView } from "./rendering";
 import { FULL_QUALITY } from "./rendering/quality";
 import { createResetIcon } from "./reset-icon";
 import { type Vec3, createSimulation } from "./simulation";
-import { fromRotationVector, rotate } from "./simulation/vector";
+import { fromRotationVector, rotate, scale } from "./simulation/vector";
 import { firstTrack } from "./track/first-track";
+
+/**
+ * How far the maze ball turns on the screen for each turn of the phone. The
+ * phone carries the screen around too, so in the room it turns by one more.
+ * Try others by adding, say, ?turn=1.5 to the address.
+ */
+const TURN = Number(new URLSearchParams(location.search).get("turn") ?? 1);
 
 async function start() {
   const view = createView(firstTrack);
@@ -50,6 +57,8 @@ async function start() {
         motion = next;
         simulation.pull(next.pull);
         if (first) simulation.reset(next.up);
+      }, (rotation) => {
+        if (motion) simulation.turn(scale(rotation, TURN));
       });
       void holdPortrait();
       void following;

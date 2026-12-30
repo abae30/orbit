@@ -1,5 +1,5 @@
-import type { Vec3 } from "../simulation";
-import { dot, length, scale } from "../simulation/vector";
+import type { Quat, Vec3 } from "../simulation";
+import { conjugate, dot, fromRotationVector, length, multiply, scale, toRotationVector } from "../simulation/vector";
 
 /** Standard gravity in the sensor's units, metres per second squared. */
 const G = 9.81;
@@ -19,6 +19,23 @@ export function upFromAngles(beta: number, gamma: number): Vec3 {
   const b = (beta * Math.PI) / 180;
   const g = (gamma * Math.PI) / 180;
   return { x: -Math.cos(b) * Math.sin(g), y: Math.sin(b), z: Math.cos(b) * Math.cos(g) };
+}
+
+/** How the phone is turned in the room, from all three angles in degrees that `deviceorientation` reports. */
+export function poseFromAngles(alpha: number, beta: number, gamma: number): Quat {
+  const about = (x: number, y: number, z: number, degrees: number) =>
+    fromRotationVector(scale({ x, y, z }, (degrees * Math.PI) / 180));
+  return multiply(multiply(about(0, 0, 1, alpha), about(1, 0, 0, beta)), about(0, 1, 0, gamma));
+}
+
+/** Tells how far the phone has turned since the last reading, as a rotation vector in its own axes. */
+export function createTurnReader() {
+  let last: Quat | null = null;
+  return (pose: Quat): Vec3 => {
+    const turned = last ? toRotationVector(multiply(conjugate(last), pose)) : { x: 0, y: 0, z: 0 };
+    last = pose;
+    return turned;
+  };
 }
 
 /**
@@ -71,7 +88,10 @@ export function mayHaveMotion(): boolean {
  * Starts following the phone's motion. Must be called straight from a tap, or
  * iPhones refuse. Resolves to false if the player declines or no readings come.
  */
-export async function followMotion(moved: (motion: Motion) => void): Promise<boolean> {
+export async function followMotion(
+  moved: (motion: Motion) => void,
+  turned: (rotation: Vec3) => void,
+): Promise<boolean> {
   const kinds = [DeviceMotionEvent, DeviceOrientationEvent] as unknown as Asks[];
   try {
     const answers = await Promise.all(kinds.map((kind) => kind.requestPermission?.() ?? "granted"));
@@ -80,11 +100,14 @@ export async function followMotion(moved: (motion: Motion) => void): Promise<boo
     return false;
   }
   const reader = createMotionReader();
+  const turnSince = createTurnReader();
   return new Promise((resolve) => {
     const tooLate = setTimeout(() => resolve(false), 2000);
     let last = performance.now();
-    addEventListener("deviceorientation", ({ beta, gamma }) => {
-      if (beta !== null && gamma !== null) reader.orientation(beta, gamma);
+    addEventListener("deviceorientation", ({ alpha, beta, gamma }) => {
+      if (beta === null || gamma === null) return;
+      reader.orientation(beta, gamma);
+      turned(turnSince(poseFromAngles(alpha ?? 0, beta, gamma)));
     });
     addEventListener("devicemotion", ({ accelerationIncludingGravity: a }) => {
       if (!a || a.x === null || a.y === null || a.z === null) return;

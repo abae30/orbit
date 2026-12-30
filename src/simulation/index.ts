@@ -1,15 +1,26 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { MARBLE_RADIUS } from "../dimensions";
-import type { Track } from "../track";
+import { type Track, buildTrack } from "../track";
 import { firstTrack } from "../track/first-track";
 import { createHandling } from "./handling";
+import { createMovingParts } from "./moving-parts";
 import { resistRolling } from "./rolling";
 import { createShellContact } from "./shell-contact";
 import { type Progress, createTrackContact } from "./track-contact";
-import { IDENTITY, type Quat, type Vec3, length, lerp, rotate, slerp, subtract } from "./vector";
+import {
+  IDENTITY,
+  type Pose,
+  type Quat,
+  type Vec3,
+  length,
+  lerp,
+  rotate,
+  slerp,
+  subtract,
+} from "./vector";
 
 export type { Progress } from "./track-contact";
-export type { Quat, Vec3 } from "./vector";
+export type { Pose, Quat, Vec3 } from "./vector";
 
 /**
  * Positions are in centimetres and seconds, in screen axes: x right, y up,
@@ -25,6 +36,11 @@ export interface SimulationState {
     velocity: Vec3;
     orientation: Quat;
   };
+  /**
+   * How each of the track's moving parts has moved from its starting pose, in the
+   * maze ball's own axes: turn its shape by the orientation, then add the position.
+   */
+  parts: Pose[];
   /** How the marble is getting on along the track. */
   progress: Progress;
 }
@@ -133,20 +149,26 @@ function begin(options: SimulationOptions): Attempt {
   );
   const shellContact = createShellContact(world, mazeBall);
 
-  const trackContact = createTrackContact(world, mazeBall, marbleCollider, track);
+  const built = buildTrack(track.sections);
+  const trackContact = createTrackContact(world, mazeBall, marbleCollider, built);
+  const movingParts = createMovingParts(world, mazeBall, built.parts);
 
   const handling = createHandling(opening);
 
-  const pose = (): SimulationState => ({
-    orientation: { ...mazeBall.rotation() },
-    position: { ...mazeBall.translation() },
-    marble: {
-      position: { ...marble.translation() },
-      velocity: { ...marble.linvel() },
-      orientation: { ...marble.rotation() },
-    },
-    progress: trackContact.follow(marble.translation()),
-  });
+  const pose = (): SimulationState => {
+    const parts = movingParts.poses();
+    return {
+      orientation: { ...mazeBall.rotation() },
+      position: { ...mazeBall.translation() },
+      marble: {
+        position: { ...marble.translation() },
+        velocity: { ...marble.linvel() },
+        orientation: { ...marble.rotation() },
+      },
+      parts,
+      progress: trackContact.follow(marble.translation(), parts),
+    };
+  };
 
   let unspent = 0;
   let previous = pose();
@@ -171,7 +193,8 @@ function begin(options: SimulationOptions): Attempt {
       held.position,
     );
     world.step();
-    if (trackContact.touchesAnything()) resistRolling(marble, mazeBall, GRAVITY, STEP);
+    const surface = trackContact.touching();
+    if (surface) resistRolling(marble, surface, GRAVITY, STEP);
     previous = current;
     current = pose();
   }
@@ -198,6 +221,10 @@ function begin(options: SimulationOptions): Attempt {
           velocity: lerp(previous.marble.velocity, current.marble.velocity, t),
           orientation: slerp(previous.marble.orientation, current.marble.orientation, t),
         },
+        parts: current.parts.map((part, i) => ({
+          position: lerp(previous.parts[i]!.position, part.position, t),
+          orientation: slerp(previous.parts[i]!.orientation, part.orientation, t),
+        })),
         progress: { ...current.progress },
       };
     },
@@ -206,7 +233,7 @@ function begin(options: SimulationOptions): Attempt {
 }
 
 /** Whether a pose differs from the body's present one by more than rounding. */
-function moves(body: RAPIER.RigidBody, to: { orientation: Quat; position: Vec3 }): boolean {
+function moves(body: RAPIER.RigidBody, to: Pose): boolean {
   const { x, y, z } = body.rotation();
   const turned = subtract(to.orientation, { x, y, z });
   return length(turned) > 1e-6 || length(subtract(to.position, body.translation())) > 1e-6;

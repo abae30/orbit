@@ -11,6 +11,12 @@ export interface Quat {
   w: number;
 }
 
+/** Where something is and how it is turned. */
+export interface Pose {
+  position: Vec3;
+  orientation: Quat;
+}
+
 export const IDENTITY: Readonly<Quat> = { x: 0, y: 0, z: 0, w: 1 };
 
 export function length(v: Vec3): number {
@@ -67,6 +73,11 @@ export function normalize(q: Quat): Quat {
 export function rotate(q: Quat, v: Vec3): Vec3 {
   const r = multiply(multiply(q, { ...v, w: 0 }), conjugate(q));
   return { x: r.x, y: r.y, z: r.z };
+}
+
+/** Where a point given in screen axes, or any other outer ones, sits as seen from a pose. */
+export function seenFrom(pose: Pose, point: Vec3): Vec3 {
+  return rotate(conjugate(pose.orientation), subtract(point, pose.position));
 }
 
 /** Rotation whose axis is the vector's direction and whose angle is its length. */

@@ -1,6 +1,6 @@
 import type RAPIER from "@dimforge/rapier3d-compat";
 import { MARBLE_RADIUS } from "../dimensions";
-import { type Vec3, add, cross, length, scale, subtract } from "./vector";
+import { type Vec3, add, length, scale, subtract } from "./vector";
 
 /** Steepest slope, as rise over run, that rolling resistance alone can hold the marble on. */
 const RESISTANCE = 0.005;
@@ -12,14 +12,13 @@ const RESISTANCE = 0.005;
  */
 export function resistRolling(
   marble: RAPIER.RigidBody,
-  mazeBall: RAPIER.RigidBody,
+  surface: RAPIER.RigidBody,
   gravity: number,
   dt: number,
 ) {
-  // How the maze ball is moving where the marble is.
-  const turning = mazeBall.angvel();
-  const arm = subtract(marble.translation(), mazeBall.translation());
-  const carried = add(mazeBall.linvel(), cross(turning, arm));
+  // How what it touches is moving where the marble is.
+  const turning = surface.angvel();
+  const carried = surface.velocityAtPoint(marble.translation());
 
   const travel = subtract(marble.linvel(), carried);
   const spin = subtract(marble.angvel(), turning);
@@ -27,7 +26,7 @@ export function resistRolling(
   if (speed === 0) return;
   // A rolling sphere picks up 5/7 of the slope's pull, so resists by as much.
   const kept = Math.max(0, 1 - ((5 / 7) * RESISTANCE * gravity * dt) / speed);
-  const slowed = (relative: Vec3, surface: Vec3) => add(surface, scale(relative, kept));
+  const slowed = (relative: Vec3, base: Vec3) => add(base, scale(relative, kept));
   marble.setLinvel(slowed(travel, carried), false);
   marble.setAngvel(slowed(spin, turning), false);
 }

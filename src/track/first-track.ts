@@ -1,7 +1,9 @@
 import { SHELL_RADIUS } from "../dimensions";
 import {
   type Vec3,
+  add,
   conjugate,
+  cross,
   fromRotationVector,
   multiply,
   rotate,
@@ -12,11 +14,13 @@ import { type Section, type Station, type Track, restingOn } from "./index";
 
 /**
  * The layout: a wide ribbon sweeps down around the back of the shell, narrows,
- * and curls through the front towards an open middle, kept clear of everything
- * within about 3 cm of the vertical axis for the central spiral.
+ * and curls through the front. It drops over a gap to a second, lower ribbon, whose
+ * middle is a seesaw, and that curls in towards an open middle, kept clear of
+ * everything within about 3 cm of the vertical axis for the central spiral.
  *
  * Keep every ribbon's edges at least 1.2 cm from the shell, so that a loose
- * marble can pass around it.
+ * marble can pass around it. Only the scoop's mouth meets the shell. The scoop
+ * hangs above the front of the lower ribbon, so leave a marble's room beneath it.
  */
 
 const DEGREE = Math.PI / 180;
@@ -85,7 +89,7 @@ const OPENING_TILT = 25;
 const hollow = around({
   angle: HOLLOW_ANGLE,
   radius: 6.2,
-  height: 2.6,
+  height: 2.35,
   climb: 0,
   bank: OPENING_TILT,
   width: 2.4,
@@ -123,9 +127,9 @@ const lip = seen({
 
 /** Where the tongue has left the shell and its sides have risen to hold the marble. */
 const throat = seen({
-  at: { x: 6.1, y: 1.3, z: 6.9 },
+  at: { x: 6.1, y: 1.4, z: 6.85 },
   heading: { x: -0.72, y: -0.68, z: -0.1 },
-  up: { x: -0.4, y: 0.4, z: -0.82 },
+  up: { x: -0.45, y: 0.5, z: -0.74 },
   width: 2.8,
   rim: 1,
 });
@@ -164,8 +168,78 @@ const narrowRail: Section = {
   ],
 };
 
+/** The ribbon's shape through the seesaw and beyond. */
+const CHANNEL = { width: 1.7, rim: 0.45 };
+
+/** The middle of the seesaw, over its hinge, as it lies waiting: sloping up from the near end. */
+const pivot = around({ angle: -101, radius: 5.3, height: -0.12, climb: 0.12, bank: 0, ...CHANNEL });
+const hingeAxis = unit(cross(pivot.heading, pivot.up));
+/** The near arm is longer, so its own weight brings that end back down to meet the marble. */
+const NEAR_ARM = 2.6;
+const FAR_ARM = 2;
+/** How far, in radians, the far end swings down. */
+const SWING = 0.34;
+/** Room for the ends to swing past the fixed track. Too narrow for a marble. */
+const CLEARANCE = 0.25;
+/** The marble steps down by this much on to the seesaw, and again off it. */
+const LEDGE = 0.1;
+
+/** A place on the line through the seesaw, by distance from its hinge, once it has tipped by an angle. */
+function onSeesaw(distance: number, tipped = 0): Vec3 {
+  const along = rotate(fromRotationVector(scale(hingeAxis, -tipped)), unit(pivot.heading));
+  return add(pivot.at, scale(along, distance));
+}
+
+const raised = (at: Vec3, by: number): Vec3 => ({ ...at, y: at.y + by });
+const level = (slope: number): Vec3 => ({ ...pivot.heading, y: slope });
+
+/** Across a gap from the rail and below it. Only a marble that rolls off with purpose reaches it. */
+const landing: Section = {
+  name: "landing",
+  color: "off-white",
+  steps: 1,
+  stations: [
+    around({ angle: -14, radius: 5.3, height: 0.1, climb: -0.1, bank: 0, width: 2.2, rim: 0.6 }),
+    around({ angle: -45, radius: 5.7, height: -0.1, climb: -0.08, bank: 5, width: 2.2, rim: 0.6 }),
+    { ...pivot, at: raised(onSeesaw(-NEAR_ARM - CLEARANCE), LEDGE), heading: level(-0.05) },
+  ],
+};
+
+/** Tips once the marble is past the hinge, and swings back when it has gone. */
+const seesaw: Section = {
+  name: "seesaw",
+  color: "marigold",
+  steps: 2,
+  stations: [
+    { ...pivot, at: onSeesaw(-NEAR_ARM) },
+    { ...pivot, at: onSeesaw(FAR_ARM) },
+  ],
+  hinge: { at: pivot.at, axis: hingeAxis, limits: [-SWING, 0] },
+};
+
+/** Edges low enough that a marble which flies off the seesaw before it tips goes over them. */
+const SHALLOW = 0.3;
+
+/** Takes the marble from the tipped seesaw in to the edge of the open middle. */
+const wayIn: Section = {
+  name: "way in",
+  color: "coral",
+  steps: 1,
+  stations: [
+    {
+      ...pivot,
+      at: raised(onSeesaw(FAR_ARM + CLEARANCE, SWING), -LEDGE),
+      heading: level(-0.08),
+      width: 2,
+      rim: SHALLOW,
+    },
+    around({ angle: -160, radius: 4.8, height: -1, climb: -0.08, inward: 0.35, bank: 5, ...CHANNEL, rim: SHALLOW }),
+    around({ angle: -200, radius: 4.1, height: -1.3, climb: -0.08, inward: 0.15, bank: 5, ...CHANNEL }),
+  ],
+};
+
 export const firstTrack: Track = {
   start: restingOn(hollow),
   opening,
-  sections: [scoop, wideRamp, narrowRail],
+  sections: [scoop, wideRamp, narrowRail, landing, seesaw, wayIn],
 };

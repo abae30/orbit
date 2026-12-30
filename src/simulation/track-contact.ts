@@ -1,7 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { MARBLE_RADIUS, SHELL_RADIUS } from "../dimensions";
-import { type Track, buildTrack } from "../track";
-import { type Vec3, conjugate, length, rotate, subtract } from "./vector";
+import type { BuiltTrack } from "../track";
+import { type Pose, type Vec3, length, seenFrom } from "./vector";
 
 export interface Progress {
   /**
@@ -25,24 +25,22 @@ export function createTrackContact(
   world: RAPIER.World,
   mazeBall: RAPIER.RigidBody,
   marble: RAPIER.Collider,
-  track: Track,
+  built: BuiltTrack,
 ) {
-  const built = buildTrack(track.sections);
   // One mesh for the whole track: the engine smooths over the joins between a
   // mesh's own triangles, but not between colliders.
-  const solid =
-    built.solid.indices.length > 0
-      ? world.createCollider(
-          RAPIER.ColliderDesc.trimesh(
-            built.solid.vertices,
-            built.solid.indices,
-            RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES,
-          )
-            .setFriction(0.3)
-            .setRestitution(0.4),
-          mazeBall,
-        )
-      : null;
+  if (built.solid.indices.length > 0) {
+    world.createCollider(
+      RAPIER.ColliderDesc.trimesh(
+        built.solid.vertices,
+        built.solid.indices,
+        RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES,
+      )
+        .setFriction(0.3)
+        .setRestitution(0.4),
+      mazeBall,
+    );
+  }
 
   function touches(other: RAPIER.Collider): boolean {
     let touching = false;
@@ -59,19 +57,26 @@ export function createTrackContact(
   let astray = 0;
 
   return {
-    /** Whether the marble rests against the track or the shell. */
-    touchesAnything(): boolean {
-      let touching = false;
+    /** The maze ball or the moving part that the marble rests against, if any. */
+    touching(): RAPIER.RigidBody | null {
+      let body: RAPIER.RigidBody | null = null;
       world.contactPairsWith(marble, (other) => {
-        touching ||= touches(other);
+        if (touches(other)) body = other.parent();
       });
-      return touching;
+      return body;
     },
-    /** Call after every physics step. */
-    follow(position: Vec3): Progress {
-      const offset = subtract(position, mazeBall.translation());
-      if (solid && touches(solid)) {
-        const spot = built.below(rotate(conjugate(mazeBall.rotation()), offset));
+    /** Call after every physics step, with how the moving parts lie in the maze ball. */
+    follow(marbleAt: Vec3, parts: readonly Pose[]): Progress {
+      const position = seenFrom(
+        { position: mazeBall.translation(), orientation: mazeBall.rotation() },
+        marbleAt,
+      );
+      let touchesTrack = false;
+      world.contactPairsWith(marble, (other) => {
+        if (other.shape.type === RAPIER.ShapeType.TriMesh) touchesTrack ||= touches(other);
+      });
+      if (touchesTrack) {
+        const spot = built.below(position, parts);
         if (spot && spot.gap < TOUCH) {
           astray = 0;
           progress = { status: "on-track", step: spot.step };
@@ -79,7 +84,7 @@ export function createTrackContact(
           astray += world.timestep;
           if (astray > BRUSH) progress = { status: "fallen", step: progress.step };
         }
-      } else if (length(offset) > SHELL_RADIUS - MARBLE_RADIUS - TOUCH) {
+      } else if (length(position) > SHELL_RADIUS - MARBLE_RADIUS - TOUCH) {
         progress = { status: "fallen", step: progress.step };
       }
       return progress;

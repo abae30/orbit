@@ -85,6 +85,7 @@ export function createView(track: Track): View {
     quality = next;
     marble.setReflectionSize(quality.reflectionSize);
     renderer.transmissionResolutionScale = quality.transmissionScale;
+    trackModel.setShadowSamples(quality.shadowSamples);
     if (key.shadow.mapSize.width !== quality.shadowMapSize) {
       key.shadow.mapSize.setScalar(quality.shadowMapSize);
       key.shadow.map?.dispose();
@@ -133,6 +134,7 @@ export function createView(track: Track): View {
       trackModel.move(state.parts);
       floorShadow.follow(state.position);
       marble.move(state.marble);
+      trackModel.shadeNear(state.marble.position);
       mazeBall.updateMatrixWorld();
       fade.update({
         eye: camera.position,

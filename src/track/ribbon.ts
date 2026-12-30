@@ -28,6 +28,9 @@ export interface Ring {
   surface: Point[];
   /** The whole closed outline, clockwise seen along `heading`, starting with `surface`. */
   outline: OutlinePoint[];
+  thickness: number;
+  /** How far a rounded end has turned here: 1 faces along `heading`, -1 against it, 0 squarely outwards. */
+  lean: number;
 }
 
 export interface Point {
@@ -35,8 +38,10 @@ export interface Point {
   y: number;
 }
 
-interface OutlinePoint extends Point {
+export interface OutlinePoint extends Point {
   normal: Point;
+  /** 1 on the running surface, -1 on the underside, and between them around the edges. */
+  side: number;
 }
 
 const THICKNESS = 0.3;
@@ -106,7 +111,7 @@ function ringBetween(a: Station, b: Station, chord: number, t: number): Ring {
   const rim = a.rim + (b.rim - a.rim) * eased;
   const thick = a.thickness ?? THICKNESS;
   const thickness = thick + ((b.thickness ?? THICKNESS) - thick) * eased;
-  return { at: along(blend), heading, up, right: cross(heading, up), ...profile(width, rim, thickness) };
+  return { at: along(blend), heading, up, right: cross(heading, up), ...profile(width, rim, thickness), thickness, lean: 0 };
 }
 
 function profile(
@@ -119,12 +124,13 @@ function profile(
     const s = (2 * i) / (ACROSS - 1) - 1;
     const slope = (CURL * rim * Math.sign(s) * Math.abs(s) ** (CURL - 1)) / half;
     const n = Math.hypot(slope, 1);
-    return { x: s * half, y: rim * Math.abs(s) ** CURL, normal: { x: -slope / n, y: 1 / n } };
+    return { x: s * half, y: rim * Math.abs(s) ** CURL, normal: { x: -slope / n, y: 1 / n }, side: 1 };
   });
   const under = top.map(({ x, y, normal }) => ({
     x: x - normal.x * thickness,
     y: y - normal.y * thickness,
     normal: { x: -normal.x, y: -normal.y },
+    side: -1,
   }));
   /** A half circle around an edge, from the running surface to the underside or back. */
   const edge = (from: OutlinePoint, to: OutlinePoint) =>
@@ -139,6 +145,7 @@ function profile(
         x: (from.x + to.x + normal.x * thickness) / 2,
         y: (from.y + to.y + normal.y * thickness) / 2,
         normal,
+        side: from.side * Math.cos(angle),
       };
     });
   return {
@@ -150,6 +157,35 @@ function profile(
       ...edge(under[0]!, top[0]!),
     ],
   };
+}
+
+/** A slice part of the way from one to its neighbour. */
+export function between(a: Ring, b: Ring, t: number): Ring {
+  const mix = (p: number, q: number) => p + (q - p) * t;
+  const point = (p: Point, q: Point): Point => ({ x: mix(p.x, q.x), y: mix(p.y, q.y) });
+  const outline = a.outline.map((p, i) => {
+    const q = b.outline[i]!;
+    return { ...point(p, q), normal: point(p.normal, q.normal), side: p.side };
+  });
+  return {
+    at: lerp(a.at, b.at, t),
+    heading: unit(lerp(a.heading, b.heading, t)),
+    up: unit(lerp(a.up, b.up, t)),
+    right: unit(lerp(a.right, b.right, t)),
+    outline,
+    surface: outline.slice(0, ACROSS),
+    thickness: mix(a.thickness, b.thickness),
+    lean: 0,
+  };
+}
+
+/** The same slice with every point of its outline moved outwards by some distance. */
+export function swollen(ring: Ring, by: (point: OutlinePoint) => number, lean = 0): Ring {
+  const outline = ring.outline.map((point) => {
+    const out = by(point);
+    return { ...point, x: point.x + point.normal.x * out, y: point.y + point.normal.y * out };
+  });
+  return { ...ring, outline, surface: outline.slice(0, ACROSS), lean };
 }
 
 /** Where a point of a slice sits in the maze ball. */

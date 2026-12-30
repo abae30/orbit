@@ -11,6 +11,8 @@ export interface Quality {
   transmissionScale: number;
   /** Width in pixels of the map of shadows inside the shell. */
   shadowMapSize: number;
+  /** Readings of that map for each pixel of the track. Fewer leaves more grain in soft shadows. */
+  shadowSamples: number;
   /** Most canvas pixels drawn per CSS pixel. */
   maxPixelRatio: number;
 }
@@ -20,5 +22,6 @@ export const FULL_QUALITY: Readonly<Quality> = {
   reflectionSize: 128,
   transmissionScale: 1,
   shadowMapSize: 2048,
+  shadowSamples: 24,
   maxPixelRatio: 2,
 };

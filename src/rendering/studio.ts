@@ -36,7 +36,7 @@ const ROOM = /* glsl */ `
     vec2 q = abs(p) - halfSize + corner;
     float outside = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
     // The fabric of a soft box is brightest in the middle.
-    float glow = 1.0 - 0.45 * dot(p / halfSize, p / halfSize) * 0.5;
+    float glow = exp(-0.9 * dot(p / halfSize, p / halfSize));
     return smoothstep(edge, -edge, outside) * glow;
   }
 
@@ -50,8 +50,8 @@ const ROOM = /* glsl */ `
     float flags = panel(d, vec3(1.0, 0.05, -0.32), vec2(0.17, 1.6), 0.05, 0.05)
       + panel(d, vec3(-1.0, 0.05, -0.32), vec2(0.17, 1.6), 0.05, 0.05);
     room *= 1.0 - 0.93 * min(flags, 1.0);
-    room += vec3(1.0, 0.985, 0.96) * 9.0 * panel(d, key, vec2(0.3, 0.38), 0.03, 0.02);
-    room += vec3(0.95, 0.98, 1.0) * 3.5 * panel(d, vec3(1.0, 0.25, 0.5), vec2(0.09, 0.7), 0.03, 0.03);
+    room += vec3(1.0, 0.985, 0.96) * 9.0 * panel(d, key, vec2(0.33, 0.41), 0.1, 0.13);
+    room += vec3(0.95, 0.98, 1.0) * 3.5 * panel(d, vec3(1.0, 0.25, 0.5), vec2(0.1, 0.72), 0.08, 0.08);
     room += vec3(1.0) * 2.4 * panel(d, vec3(0.15, 1.0, -0.25), vec2(0.7, 0.45), 0.05, 0.12);
     gl_FragColor = vec4(room, 1.0);
   }
@@ -100,7 +100,7 @@ export function createKeyLight(): DirectionalLight {
     far: 40 + 1.2 * reach,
   });
   light.shadow.radius = 3.5;
-  light.shadow.bias = -0.0008;
-  light.shadow.normalBias = 0.03;
+  light.shadow.bias = -0.0014;
+  light.shadow.normalBias = 0.05;
   return light;
 }

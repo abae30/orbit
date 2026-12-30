@@ -12,9 +12,22 @@ import {
   seenFrom,
   subtract,
 } from "../simulation/vector";
-import { type Ring, type Station, OUTLINE_POINTS, cap, place, sweep, turned, wall } from "./ribbon";
+import { type OutlinePoint, type Ring, type Station, between, sweep, swollen } from "./ribbon";
+import {
+  type Mesh,
+  type Placed,
+  type Shape,
+  CORNER,
+  drawnRibbon,
+  openBand,
+  rounded,
+  solidRibbon,
+  together,
+  turnedSolid,
+} from "./shapes";
 
 export type { Station } from "./ribbon";
+export type { Mesh } from "./shapes";
 
 export type TrackColor = "coral" | "teal" | "marigold" | "off-white";
 
@@ -35,8 +48,19 @@ export interface Section {
    * pose it starts in. Leave room for it to swing: it passes through fixed track.
    */
   hinge?: Hinge;
+  /** What holds it in the shell. They are solid to the marble but no part of the route. */
+  supports?: readonly Support[];
   /** Marks the cup that ends the track. The marble finishes by settling in it. */
   finish?: boolean;
+}
+
+/** A ribbon that holds up a section. Its ends are not rounded, so sink them into something. */
+export interface Support {
+  stations: readonly Station[];
+  /** The station of its section that it holds. A clasp goes around the track there. */
+  grips?: Station;
+  /** How much of its start lies hidden inside the track, in centimetres. Defaults to none. */
+  sunk?: number;
 }
 
 export interface Hinge {
@@ -45,6 +69,11 @@ export interface Hinge {
   axis: Vec3;
   /** The furthest it swings each way from its starting pose, in radians. Unlimited if left out. */
   limits?: readonly [min: number, max: number];
+  /**
+   * Shows what it turns on: on each side, a round boss on the section from `from`
+   * centimetres off the hinge's middle, and a steel pin from it out to `to`.
+   */
+  axle?: { from: number; to: number };
 }
 
 export interface Track {
@@ -56,19 +85,30 @@ export interface Track {
   sections: readonly Section[];
 }
 
-export interface Mesh {
-  vertices: Float32Array;
-  indices: Uint32Array;
-}
-
-/** A short length of track, drawn separately so that it can fade by itself. */
-export interface Piece extends Mesh {
+/** A short length of track, or something that holds it, drawn separately so that it can fade by itself. */
+export interface Piece extends Shape {
   section: string;
-  color: TrackColor;
+  /** What it is, unless it is a length of the track itself. */
+  fitting: "joint" | "support" | "axle" | null;
+  color: TrackColor | "steel";
   step: number;
   /** Which of the track's moving parts it belongs to, if any, as an index. */
   part: number | null;
-  normals: Float32Array;
+  /** The number of its step, where it reaches near enough to show some of it. */
+  number: StepNumber | null;
+  /** Whether the next piece in the list carries straight on from this one. */
+  continues: boolean;
+  /** Whether it meets another section's ribbon at its start and at its end. */
+  seams: readonly [start: boolean, end: boolean];
+}
+
+/** A number on the running surface, read with the track's direction going to the right. */
+export interface StepNumber {
+  value: number;
+  /** Where its middle is, by the `strip` coordinate along the track. */
+  along: number;
+  /** Its height, across the track. */
+  size: number;
 }
 
 /** A spot on the running surface, below a marble. */
@@ -93,7 +133,7 @@ export interface MovingPart {
 }
 
 export interface BuiltTrack {
-  /** Everything fixed that the marble can touch, as one closed mesh without internal seams. */
+  /** Everything fixed that the marble can touch. The route in it has no internal seams. */
   solid: Mesh;
   /** The hinged sections, in playing order. */
   parts: MovingPart[];
@@ -111,6 +151,19 @@ export interface BuiltTrack {
 const REACH = 3;
 /** Longest a drawn piece may be. */
 const PIECE_LENGTH = 1.6;
+/** From the start of a step to the middle of its number. */
+const NUMBER_AT = 1;
+/** Most of a number's height, and the most of the track's width that it takes up. */
+const NUMBER_SIZE = { most: 1.05, share: 0.56 };
+
+/** Where two sections meet, the second reaches back around the first like a socket. */
+const JOINT = { before: 0.42, after: 0.3, thickness: 0.075 };
+/** The band by which a support holds the track. */
+const CLASP = { before: 0.3, after: 0.3, thickness: 0.085 };
+/** Least distance between a support's slices. */
+const SUPPORT_SPACING = 0.15;
+const PIN_RADIUS = 0.13;
+const BOSS_RADIUS = 0.25;
 
 interface Slice {
   ring: Ring;
@@ -134,10 +187,27 @@ export function buildTrack(sections: readonly Section[]): BuiltTrack {
   const fixed = links.filter(({ part }) => part === null);
   const hinges = sections.flatMap(({ hinge }) => hinge ?? []);
   const moving = hinges.map((_, i) => links.filter(({ part }) => part === i));
+
+  const pieces: Piece[] = [];
+  const fittings: { part: number | null; solid: Mesh }[] = [];
+  for (const section of sections) {
+    const own = links.filter(({ from }) => from.section === section);
+    if (own.length === 0) continue;
+    pieces.push(...drawnTrack(own));
+    for (const { solid, ...piece } of fittingsOf(section, own, fixed)) {
+      pieces.push(...piece.drawn);
+      fittings.push({ part: piece.part, solid });
+    }
+  }
+  const solidMesh = (links: readonly Link[], part: number | null) =>
+    together([
+      ...ribbons(links).map((ribbon) => solidRibbon([ribbon[0]!.from, ...ribbon.map(({ to }) => to)].map(({ ring }) => ring))),
+      ...fittings.filter((fitting) => fitting.part === part).map(({ solid }) => solid),
+    ]);
   return {
-    solid: solidMesh(fixed),
-    parts: hinges.map((hinge, i) => ({ hinge, solid: solidMesh(moving[i]!) })),
-    pieces: divide(links).map(drawnPiece),
+    solid: solidMesh(fixed, null),
+    parts: hinges.map((hinge, i) => ({ hinge, solid: solidMesh(moving[i]!, i) })),
+    pieces,
     below(marble, parts) {
       let best = findBelow(fixed, marble);
       moving.forEach((links, i) => {
@@ -151,13 +221,22 @@ export function buildTrack(sections: readonly Section[]): BuiltTrack {
   };
 }
 
+/** Whether a section carries on the ribbon of the one before it. Nothing joins on to a moving part. */
+function joins(section: Section | undefined, previous: Section | undefined): boolean {
+  if (!section || !previous || section.hinge || previous.hinge) return false;
+  const start = section.stations[0]?.at;
+  const end = previous.stations.at(-1)?.at;
+  return !!start && !!end && length(subtract(start, end)) < 1e-6;
+}
+
 function linkUp(sections: readonly Section[]): Link[] {
   const links: Link[] = [];
   let step = 1;
   let travelled = 0;
-  let previousEnd: Vec3 | undefined;
   let parts = 0;
-  for (const section of sections) {
+  sections.forEach((section, index) => {
+    const joined = joins(section, sections[index - 1]);
+    const goesOn = joins(sections[index + 1], section);
     const rings = sweep(section.stations);
     const spans = rings.slice(1).map((ring, i) => length(subtract(ring.at, rings[i]!.at)));
     const total = spans.reduce((sum, span) => sum + span, 0);
@@ -167,101 +246,191 @@ function linkUp(sections: readonly Section[]): Link[] {
       return { ring, section, travelled, step: step + Math.min(section.steps - 1, share) };
     };
 
-    const first = section.stations[0]?.at;
     const part = section.hinge ? parts++ : null;
-    const joined = !section.hinge && first && previousEnd && length(subtract(first, previousEnd)) < 1e-6;
-    if (joined) links.at(-1)!.endsRibbon = false;
     let from = rings[0] && slice(rings[0]);
     rings.slice(1).forEach((ring, i) => {
       travelled += spans[i]!;
       const to = slice(ring);
-      links.push({
-        from: from!,
-        to,
-        startsRibbon: i === 0 && !joined,
-        endsRibbon: i === spans.length - 1,
-        part,
-      });
+      links.push({ from: from!, to, startsRibbon: i === 0 && !joined, endsRibbon: i === spans.length - 1 && !goesOn, part });
       from = to;
     });
     step += section.steps;
-    // Nothing joins on to a moving part.
-    previousEnd = section.hinge ? undefined : (section.stations.at(-1)?.at ?? previousEnd);
-  }
+  });
   return links;
 }
 
-function solidMesh(links: readonly Link[]): Mesh {
-  const vertices: number[] = [];
-  const indices: number[] = [];
-  const addRing = ({ ring }: Slice) => {
-    for (const point of ring.outline) vertices.push(...Object.values(place(ring, point)));
-    return vertices.length / 3 - OUTLINE_POINTS;
-  };
-  let first = 0;
-  for (const link of links) {
-    if (link.startsRibbon) {
-      first = addRing(link.from);
-      indices.push(...cap(first, "start"));
-    }
-    const second = addRing(link.to);
-    indices.push(...wall(first, second));
-    if (link.endsRibbon) indices.push(...cap(second, "finish"));
-    first = second;
-  }
-  return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices) };
-}
-
-/** Groups links into short runs that never cross a step, a section or a gap. */
-function divide(links: readonly Link[]): Link[][] {
+/** Groups links into the ribbons they make up. */
+function ribbons(links: readonly Link[]): Link[][] {
   const runs: Link[][] = [];
   for (const link of links) {
-    const run = runs.at(-1);
-    const head = run?.[0];
-    if (
-      head &&
-      !link.startsRibbon &&
-      head.from.section === link.from.section &&
-      head.from.step === link.from.step &&
-      link.to.travelled - head.from.travelled <= PIECE_LENGTH
-    ) {
-      run.push(link);
-    } else runs.push([link]);
+    if (link.startsRibbon || runs.length === 0) runs.push([link]);
+    else runs.at(-1)!.push(link);
   }
   return runs;
 }
 
-function drawnPiece(links: Link[]): Piece {
-  const vertices: number[] = [];
-  const normals: number[] = [];
-  const indices: number[] = [];
-  const addRing = ({ ring }: Slice, flat?: Vec3) => {
-    for (const point of ring.outline) {
-      vertices.push(...Object.values(place(ring, point)));
-      normals.push(...Object.values(flat ?? turned(ring, point.normal)));
-    }
-    return vertices.length / 3 - OUTLINE_POINTS;
-  };
-  const head = links[0]!;
-  const tail = links.at(-1)!;
-  let first = addRing(head.from);
-  for (const link of links) {
-    const second = addRing(link.to);
-    indices.push(...wall(first, second));
-    first = second;
+/** Groups neighbours into runs no longer than a piece may be, ending where `cut` says so too. */
+function divide<T>(items: readonly T[], ends: (item: T) => [number, number], cut: (head: T, item: T) => boolean) {
+  const runs: T[][] = [];
+  for (const item of items) {
+    const head = runs.at(-1)?.[0];
+    if (head && !cut(head, item) && ends(item)[1] - ends(head)[0] <= PIECE_LENGTH) runs.at(-1)!.push(item);
+    else runs.push([item]);
   }
-  // Closed at both ends, even where it joins the next: that one may have faded.
-  indices.push(...cap(addRing(head.from, scale(head.from.ring.heading, -1)), "start"));
-  indices.push(...cap(addRing(tail.to, tail.to.ring.heading), "finish"));
-  return {
-    section: head.from.section.name,
-    color: head.from.section.color,
-    step: head.from.step,
-    part: head.part,
-    vertices: new Float32Array(vertices),
-    normals: new Float32Array(normals),
-    indices: new Uint32Array(indices),
+  return runs;
+}
+
+/** One section's own ribbon, in short pieces that never cross a step. */
+function drawnTrack(links: readonly Link[]): Piece[] {
+  const runs = divide(
+    links,
+    ({ from, to }) => [from.travelled, to.travelled],
+    (head, link) => head.from.step !== link.from.step,
+  );
+  let start = links[0]!.from;
+  return runs.map((run, i): Piece => {
+    const head = run[0]!;
+    const { section, step } = head.from;
+    if (step !== start.step) start = head.from;
+    const from = head.from.travelled - start.travelled;
+    const to = run.at(-1)!.to.travelled - start.travelled;
+    const width = sliceAt(links, start.travelled + NUMBER_AT).outline.reduce((most, { x }) => Math.max(most, 2 * x), 0);
+    const size = Math.min(NUMBER_SIZE.most, NUMBER_SIZE.share * width);
+    let slices = [head.from, ...run.map((link) => link.to)].map(
+      ({ ring, travelled }): Placed => ({ ring, along: travelled - start.travelled }),
+    );
+    if (head.startsRibbon) slices = rounded(slices);
+    if (run.at(-1)!.endsRibbon) slices = rounded(slices, true);
+    return {
+      ...drawnRibbon(slices),
+      section: section.name,
+      fitting: null,
+      color: section.color,
+      step,
+      part: head.part,
+      // Two digits are about as wide as they are high.
+      number: from < NUMBER_AT + size && to > NUMBER_AT - size ? { value: step, along: NUMBER_AT, size } : null,
+      continues: i + 1 < runs.length,
+      seams: [i === 0 && !head.startsRibbon, i + 1 === runs.length && !run.at(-1)!.endsRibbon],
+    };
+  });
+}
+
+interface Fitting {
+  part: number | null;
+  solid: Mesh;
+  drawn: Piece[];
+}
+
+/** Everything on a section besides its ribbon: the joint at its start, its supports and its axle. */
+function fittingsOf(section: Section, own: readonly Link[], fixed: readonly Link[]): Fitting[] {
+  const { step } = own[0]!.from;
+  const part = own[0]!.part;
+  const fittings: Fitting[] = [];
+  const add = (
+    fitting: NonNullable<Piece["fitting"]>,
+    color: Piece["color"],
+    part: number | null,
+    solid: Mesh,
+    shapes: Shape[],
+  ) => {
+    fittings.push({
+      part,
+      solid,
+      drawn: shapes.map((shape, i) => ({
+        ...shape,
+        section: section.name,
+        fitting,
+        color,
+        step,
+        part,
+        number: null,
+        continues: i + 1 < shapes.length,
+        seams: [false, false],
+      })),
+    });
   };
+  const addBand = (fitting: "joint" | "support", color: TrackColor, links: readonly Link[], at: number, size: typeof JOINT) => {
+    const slices = band(links, at, size);
+    add(fitting, color, part, openBand(slices.map(({ ring }) => ring)), [drawnRibbon(slices)]);
+  };
+
+  if (part === null && !own[0]!.startsRibbon) {
+    addBand("joint", section.color, fixed, own[0]!.from.travelled, JOINT);
+  }
+  for (const { stations, grips, sunk = 0 } of section.supports ?? []) {
+    // Nothing rolls along it, so it can do without the track's finest slices.
+    const slices: Placed[] = [];
+    const rings = sweep(stations);
+    rings.forEach((ring, i) => {
+      const last = slices.at(-1);
+      const gap = last ? length(subtract(ring.at, last.ring.at)) : 0;
+      if (!last || gap > SUPPORT_SPACING || i === rings.length - 1) slices.push({ ring, along: (last?.along ?? 0) + gap });
+    });
+    const pairs = slices.slice(1).map((to, i): [Placed, Placed] => [slices[i]!, to]);
+    const runs = divide(pairs, ([from, to]) => [from.along, to.along], () => false);
+    // What is sunk into the track would press on a marble rolling over it.
+    const shown = slices.filter(({ along }) => along >= sunk).map(({ ring }) => ring);
+    add("support", "off-white", null, solidRibbon(shown), runs.map((run) => drawnRibbon([run[0]![0], ...run.map(([, to]) => to)])));
+    if (!grips) continue;
+    const away = ({ from }: Link) => length(subtract(from.ring.at, grips.at));
+    const nearest = own.reduce((best, link) => (away(link) < away(best) ? link : best));
+    addBand("support", "off-white", own, nearest.from.travelled, CLASP);
+  }
+  if (section.hinge?.axle) {
+    const { at, axis, axle } = section.hinge;
+    for (const side of [1, -1]) {
+      const boss = turnedSolid(at, scale(axis, side), knob(axle.from, axle.from + 0.36, BOSS_RADIUS, 0.05));
+      add("axle", section.color, part, boss, [boss]);
+      const pin = turnedSolid(at, scale(axis, side), [
+        ...knob(axle.from + 0.2, axle.to - 0.1, PIN_RADIUS, 0.02).slice(0, -2),
+        ...knob(axle.to - 0.12, axle.to, PIN_RADIUS * 1.55, 0.05).slice(1),
+      ]);
+      add("axle", "steel", null, pin, [pin]);
+    }
+  }
+  return fittings;
+}
+
+/** The profile of a round bar with rounded corners. */
+function knob(from: number, to: number, radius: number, corner: number): [number, number][] {
+  const start = CORNER.map((a): [number, number] => [
+    from + corner * (1 - Math.sin(a)),
+    radius - corner * (1 - Math.cos(a)),
+  ]);
+  const flat = start.at(-1)![1];
+  const finish = start.map(([distance, r]): [number, number] => [to - (distance - from), r]);
+  return [[from, 0], [from, flat * 0.98], ...start.reverse(), ...finish.reverse(), [to, flat * 0.98], [to, 0]];
+}
+
+/** The slice of ribbon that lies so many centimetres along the track. */
+function sliceAt(links: readonly Link[], travelled: number): Ring {
+  const link = links.find(({ to }) => to.travelled >= travelled) ?? links.at(-1)!;
+  const { from, to } = link;
+  const t = (travelled - from.travelled) / (to.travelled - from.travelled);
+  return between(from.ring, to.ring, Math.min(1, Math.max(0, t)));
+}
+
+/**
+ * A band around the underside and edges of the track, which leaves the running
+ * surface as it is: there it stays just inside the plastic.
+ */
+function band(links: readonly Link[], at: number, { before, after, thickness }: typeof JOINT): Placed[] {
+  const slices: Placed[] = [];
+  const add = (offset: number, share: number, lean: number) => {
+    const out = (point: OutlinePoint) => {
+      const around = Math.min(1, Math.max(0, (0.9 - point.side) / 0.9));
+      return -0.04 + around * (0.04 + thickness * share - 0.02 * (1 - share));
+    };
+    slices.push({ ring: swollen(sliceAt(links, at + offset), out, lean), along: offset + before });
+  };
+  const corner = thickness * 0.9;
+  for (const a of CORNER) add(-before + corner * (1 - Math.cos(a)), Math.sin(a), -Math.cos(a));
+  const length = before + after - 2 * corner;
+  const count = Math.ceil(length / 0.12);
+  for (let i = 1; i < count; i++) add(-before + corner + (length * i) / count, 1, 0);
+  for (const a of [...CORNER].reverse()) add(after - corner * (1 - Math.cos(a)), Math.sin(a), Math.cos(a));
+  return slices;
 }
 
 /** A spot on a moving part, taken along with it. */

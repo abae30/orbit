@@ -20,7 +20,7 @@ import type { Vec3 } from "../simulation";
 /** Anything that can fade: a mesh whose material no other mesh uses. */
 export type FadingMesh = Mesh<BufferGeometry, MeshStandardMaterial>;
 
-const FADED_OPACITY = 0.25;
+export const FADED_OPACITY = 0.25;
 /** How far a faded piece's color goes towards white. */
 const PALER = 0.1;
 /** How much of its color a faded piece gives off, or in shadow it would look gray. */

@@ -4,14 +4,18 @@ body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
+  /* Holds for everything on the page, so that no pinch, even on a button, zooms the page itself. */
+  touch-action: none;
   background: #fff;
 }
 
+/* Fixed, so that it follows the part of the page in sight as a phone's toolbar comes and goes. */
 canvas {
+  position: fixed;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
-  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -40,7 +44,6 @@ p {
   background: none;
   color: #c3c8cc;
   cursor: pointer;
-  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 

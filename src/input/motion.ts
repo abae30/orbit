@@ -28,9 +28,13 @@ export function poseFromAngles(alpha: number, beta: number, gamma: number): Quat
 export function createTurnReader() {
   let first: Quat | null = null;
   let last: Quat | null = null;
+  let paused = false;
   return {
     turn(pose: Quat): Vec3 {
       first ??= pose;
+      if (paused && last) first = multiply(multiply(pose, conjugate(last)), first);
+      if (paused) last = pose;
+      paused = false;
       const turned = toRotationVector(multiply(pose, conjugate(last ?? pose)));
       last = pose;
       return rotate(conjugate(first), turned);
@@ -38,6 +42,13 @@ export function createTurnReader() {
     /** Take the way the phone is held now as the one that is level. */
     level() {
       first = last;
+    },
+    /**
+     * Leave out however the phone is moved until the next reading. Play goes on
+     * from there as if the phone, and the way that is level, had been carried along.
+     */
+    pause() {
+      paused = true;
     },
   };
 }

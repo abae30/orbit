@@ -12,7 +12,7 @@ import { conjugate, fromRotationVector, rotate, subtract } from "../simulation/v
 import type { Track } from "../track";
 import { createFloorShadow } from "./floor-shadow";
 import { createMarble } from "./marble";
-import { FULL_QUALITY, type Quality } from "./quality";
+import { LEVELS, createAdjuster } from "./quality";
 import { OUTER_RADIUS, createShell } from "./shell";
 import { createKeyLight, photographStudio } from "./studio";
 import { createTrackModel } from "./track";
@@ -26,8 +26,8 @@ const FILL = 0.78;
 export interface View {
   canvas: HTMLCanvasElement;
   /**
-   * Draw one moment of the simulation, fitted to the window's present size.
-   * `elapsed` is the seconds since the last call, by which the zoom eases.
+   * Draw one moment of the simulation, fitted to the canvas's present size on the page.
+   * `elapsed` is the seconds since the last call, by which the zoom eases and quality is judged.
    * `pageAngle` is the degrees by which the browser has turned the page on the screen.
    */
   draw(state: SimulationState, elapsed: number, pageAngle?: number): void;
@@ -35,14 +35,19 @@ export interface View {
   zoom(factor: number): void;
   /** The shell's present radius on screen, in CSS pixels. */
   shellRadius(): number;
-  /** Where the shell's centre is on screen, in CSS pixels from the middle of the window, y down. */
+  /** Where the shell's centre is on screen, in CSS pixels from the middle of the canvas, y down. */
   shellCentre(): { x: number; y: number };
-  /** Change how much detail is drawn, from the next `draw`. Starts at FULL_QUALITY. */
-  setQuality(quality: Readonly<Quality>): void;
+  /** How much detail is drawn at present, in words, for tuning. */
+  quality(): string;
+}
+
+export interface ViewOptions {
+  /** Keep to this one of the LEVELS of quality, instead of adjusting it to how long frames take. */
+  level?: number | undefined;
 }
 
 /** Throws when the browser cannot provide WebGL. */
-export function createView(track: Track): View {
+export function createView(track: Track, options: ViewOptions = {}): View {
   const renderer = new WebGLRenderer({ antialias: true });
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
@@ -52,7 +57,7 @@ export function createView(track: Track): View {
 
   const scene = new Scene();
   scene.background = new Color(0xffffff);
-  const studio = photographStudio(renderer);
+  let studio = photographStudio(renderer);
   scene.environment = studio;
   scene.environmentIntensity = 0.55;
   const key = createKeyLight();
@@ -61,7 +66,7 @@ export function createView(track: Track): View {
 
   // Everything that turns with the maze ball. Lights stay fixed to the room.
   const mazeBall = new Group();
-  const shell = createShell(studio);
+  let shell = createShell(studio);
   const trackModel = createTrackModel(track);
   mazeBall.add(shell, trackModel.group);
   scene.add(mazeBall);
@@ -75,7 +80,9 @@ export function createView(track: Track): View {
   const framing = createFraming();
   let shift = { x: 0, y: 0 };
 
-  let quality = FULL_QUALITY;
+  const adjuster = createAdjuster(LEVELS.length);
+  let level = -1;
+  let quality = LEVELS[0]!;
   let width = 0;
   let height = 0;
   let pixelRatio = 0;
@@ -84,10 +91,11 @@ export function createView(track: Track): View {
   let framesSinceReflected = Infinity;
   let reflectionIsOld = true;
 
-  function setQuality(next: Readonly<Quality>) {
-    quality = next;
+  function setLevel(next: number) {
+    if (next === level) return;
+    level = next;
+    quality = LEVELS[level]!;
     marble.setReflectionSize(quality.reflectionSize);
-    renderer.transmissionResolutionScale = quality.transmissionScale;
     trackModel.setShadowSamples(quality.shadowSamples);
     if (key.shadow.mapSize.width !== quality.shadowMapSize) {
       key.shadow.mapSize.setScalar(quality.shadowMapSize);
@@ -98,13 +106,30 @@ export function createView(track: Track): View {
     drawn = "";
     framesSinceReflected = Infinity;
   }
-  setQuality(quality);
+  const chosenLevel = () => Math.min(LEVELS.length - 1, Math.max(0, options.level ?? adjuster.level()));
+  setLevel(chosenLevel());
+
+  // A phone may take the graphics memory back, mostly while the page is out of sight. Three
+  // then uploads again whatever it was given, but not the pictures it drew by itself.
+  canvas.addEventListener("webglcontextrestored", () => {
+    studio = photographStudio(renderer);
+    scene.environment = studio;
+    mazeBall.remove(shell);
+    shell = createShell(studio);
+    mazeBall.add(shell);
+    drawn = "";
+    framesSinceReflected = Infinity;
+  });
 
   function fit() {
     const ratio = Math.min(window.devicePixelRatio, quality.maxPixelRatio);
-    if (width === window.innerWidth && height === window.innerHeight && pixelRatio === ratio) return;
-    width = window.innerWidth;
-    height = window.innerHeight;
+    // Pointers are placed on the canvas, whose size can differ from the window's
+    // while a phone's toolbar shows or hides. It has none while the page is hidden.
+    const across = canvas.clientWidth || window.innerWidth;
+    const down = canvas.clientHeight || window.innerHeight;
+    if (width === across && height === down && pixelRatio === ratio) return;
+    width = across;
+    height = down;
     pixelRatio = ratio;
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
@@ -123,6 +148,7 @@ export function createView(track: Track): View {
   return {
     canvas,
     draw(state, elapsed, pageAngle = 0) {
+      setLevel(chosenLevel());
       fit();
       const page = fromRotationVector({ x: 0, y: 0, z: (-pageAngle * Math.PI) / 180 });
       camera.quaternion.copy(page);
@@ -159,6 +185,7 @@ export function createView(track: Track): View {
         // Stays set until redrawn, so skipped frames catch up after the last movement.
         reflectionIsOld = true;
       }
+      adjuster.frame(elapsed, moved);
       framesSinceReflected++;
       if (reflectionIsOld && framesSinceReflected >= quality.reflectionInterval) {
         reflect();
@@ -169,8 +196,8 @@ export function createView(track: Track): View {
     },
     zoom: zoom.by,
     shellRadius: () =>
-      (Math.min(window.innerWidth, window.innerHeight) * FILL * zoom.size()) / 2,
+      (Math.min(width, height) * FILL * zoom.size()) / 2,
     shellCentre: () => ({ x: (-shift.x * width) / 2, y: (shift.y * height) / 2 }),
-    setQuality,
+    quality: () => `quality ${level} of 0-${LEVELS.length - 1}, ${+pixelRatio.toFixed(2)} pixels per point`,
   };
 }

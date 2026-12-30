@@ -6,8 +6,28 @@
     <title>Maze Ball</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/style.css" />
+    <script>
+      // Kept in old JavaScript, for it speaks up when the browser cannot load the rest.
+      function cannotShow() {
+        if (!document.body) return document.addEventListener("DOMContentLoaded", cannotShow);
+        document.body.innerHTML = "<p>Sorry, this browser can’t show the Maze Ball.</p>";
+      }
+      window.addEventListener(
+        "error",
+        function (event) {
+          // A script that did not arrive, or that this browser cannot read. Once the maze ball shows, neither matters.
+          var unread = event.error instanceof SyntaxError || (event.target && event.target.tagName === "SCRIPT");
+          if (unread && !document.querySelector("canvas")) cannotShow();
+        },
+        true
+      );
+    </script>
+    <script nomodule>
+      cannotShow();
+    </script>
   </head>
   <body>
+    <noscript><p>Sorry, the Maze Ball needs JavaScript.</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

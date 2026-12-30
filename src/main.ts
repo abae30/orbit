@@ -1,0 +1,28 @@
+import { connectInput } from "./input";
+import { createView } from "./rendering";
+import { createSimulation } from "./simulation";
+
+async function start() {
+  const view = createView();
+  const simulation = await createSimulation();
+  connectInput(view.canvas, simulation, view.shellRadius);
+
+  let last = performance.now();
+  view.draw(simulation.state());
+  // Nothing is on the page until the maze ball has been drawn once.
+  document.body.append(view.canvas);
+
+  requestAnimationFrame(function frame(now) {
+    simulation.advance(Math.max(0, now - last) / 1000);
+    last = now;
+    view.draw(simulation.state());
+    requestAnimationFrame(frame);
+  });
+}
+
+start().catch((error: unknown) => {
+  console.error(error);
+  const message = document.createElement("p");
+  message.textContent = "Sorry, this browser can’t show the Maze Ball.";
+  document.body.replaceChildren(message);
+});

@@ -24,6 +24,7 @@ import {
   rounded,
   solidRibbon,
   together,
+  tongued,
   turnedSolid,
 } from "./shapes";
 
@@ -49,6 +50,8 @@ export interface Section {
    * pose it starts in. Leave room for it to swing: it passes through fixed track.
    */
   hinge?: Hinge;
+  /** Its ribbon starts as a tongue that lies against the shell, with a round tip instead of a square end. */
+  tongue?: boolean;
   /** What holds it in the shell. They are solid to the marble but no part of the route. */
   supports?: readonly Support[];
   /** Marks the cup that ends the track. The marble finishes by settling in it. */
@@ -300,7 +303,7 @@ function drawnTrack(links: readonly Link[]): Piece[] {
     let slices = [head.from, ...run.map((link) => link.to)].map(
       ({ ring, travelled }): Placed => ({ ring, along: travelled - start.travelled }),
     );
-    if (head.startsRibbon) slices = rounded(slices);
+    if (head.startsRibbon) slices = section.tongue ? tongued(slices) : rounded(slices);
     if (run.at(-1)!.endsRibbon) slices = rounded(slices, true);
     return {
       ...drawnRibbon(slices),

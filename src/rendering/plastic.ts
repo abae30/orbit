@@ -156,9 +156,8 @@ const COLORING = /* glsl */ `
 `;
 
 const ROUGHNESS = /* glsl */ `
-  float grain = noise(vOwn * 24.0);
   // Handled plastic is polished in some places and dull in others.
-  roughnessFactor += 0.11 * (noise(vOwn * 1.7 + 3.0) - 0.5) + 0.07 * (grain - 0.5) + 0.12 * inked;
+  roughnessFactor += 0.11 * (noise(vOwn * 1.7 + 3.0) - 0.5) + 0.12 * inked;
   // A highlight along a rim is thinner than a pixel, and would break up into dashes.
   roughnessFactor += 0.22 * smoothstep(0.0, 0.02, fwidth(vStrip.z));
 `;
@@ -168,10 +167,8 @@ const RELIEF = /* glsl */ `
   faced = smoothstep(0.0, 0.22, dot(normal, directionalLights[0].direction));
   #endif
   {
-    // Fine texture from the mould fades out where it is too small to see.
-    float pixel = length(fwidth(vOwn));
-    float height = 0.0011 * grain * (1.0 - smoothstep(0.02, 0.05, pixel));
-    height += 0.0035 * noise(vOwn * 3.1);
+    // Only broad unevenness: anything finer breaks highlights up into grain.
+    float height = 0.0035 * noise(vOwn * 3.1);
     // The line around the edges where the two halves of the mould met.
     height += 0.006 * exp(-pow(vStrip.z / 0.13, 2.0)) * step(0.05, vStrip.w);
     // Numbers are pressed into the plastic.

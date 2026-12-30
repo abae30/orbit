@@ -166,8 +166,8 @@ const LIP_WIDTH = 3.2;
 const lipOut = unit({ x: 0.67, y: 0.3, z: 0.68 });
 
 /**
- * The scoop's mouth. It lies flush against the shell and thins to an edge, so a
- * marble loose in the shell can roll straight up onto it.
+ * The scoop's mouth. It lies flush against the shell, with its thickness sunk into
+ * the wall, so a marble loose in the shell can roll straight up onto it.
  */
 const lip = seen({
   // Sunk a hair into the shell, or its edge would be a ledge that stops the marble.
@@ -177,7 +177,7 @@ const lip = seen({
   width: LIP_WIDTH,
   // Follows the curve of the shell across the mouth.
   rim: (LIP_WIDTH / 2) ** 2 / (2 * SHELL_RADIUS),
-  thickness: 0.04,
+  thickness: 0.13,
 });
 
 /** Where the tongue has left the shell and its sides have risen to hold the marble. */
@@ -194,6 +194,7 @@ const scoop: Section = {
   name: "scoop",
   color: "marigold",
   steps: 1,
+  tongue: true,
   stations: [lip, throat, hollow, rampTop],
 };
 

@@ -192,12 +192,12 @@ const FRONT = /* glsl */ `
       through = second * studioLight(leaving(point, reflect(bent, inner)), blur);
       if (second < 1.0) through += (1.0 - second) * withinShell(point, refract(bent, inner, INDEX), blur);
     }
-    through *= exp(-path * vec3(0.075, 0.05, 0.045));
+    through *= exp(-path * vec3(0.045, 0.028, 0.024));
     vec3 color = first * studioLight(mirrored, blur) + (1.0 - first) * through;
 
     // A scratch scatters light from all around, most of all near a highlight.
     vec3 scattered = 0.55 * studioLight(normal, 7.0) + 0.5 * studioLight(mirrored, 5.0);
-    color = mix(color, scattered, 0.55 * texture2D(scratches, vMap).r);
+    color = mix(color, scattered, 0.42 * texture2D(scratches, vMap).r);
     return vec4(color, 1.0);
   }
 

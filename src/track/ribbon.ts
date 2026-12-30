@@ -179,6 +179,13 @@ export function between(a: Ring, b: Ring, t: number): Ring {
   };
 }
 
+/** The same slice with its edges cut off, each by some distance. What is left lies as it did. */
+export function narrowed(ring: Ring, by: number): Ring {
+  const edge = ring.surface.at(-1)!;
+  const share = 1 - by / edge.x;
+  return { ...ring, ...profile(2 * edge.x * share, edge.y * share ** CURL, ring.thickness) };
+}
+
 /** The same slice with every point of its outline moved outwards by some distance. */
 export function swollen(ring: Ring, by: (point: OutlinePoint) => number, lean = 0): Ring {
   const outline = ring.outline.map((point) => {

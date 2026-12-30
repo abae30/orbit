@@ -1,5 +1,5 @@
 import { type Vec3, add, cross, scale, unit } from "../simulation/vector";
-import { type Ring, OUTLINE_POINTS, between, cap, place, swollen, turned, wall } from "./ribbon";
+import { type Ring, OUTLINE_POINTS, between, cap, narrowed, place, swollen, turned, wall } from "./ribbon";
 
 export interface Mesh {
   vertices: Float32Array;
@@ -52,17 +52,43 @@ export function rounded(slices: readonly Placed[], finish = false): Placed[] {
   return finish ? result.reverse() : result;
 }
 
+/** Radius of a tongue's corners, seen from above. */
+const TONGUE_CORNER = 0.55;
+
+/**
+ * Rounds off the first slices of a ribbon like the tip of a tongue: its two corners,
+ * and its edge from the running surface all the way to the underside. Only for drawing.
+ */
+export function tongued(slices: readonly Placed[]): Placed[] {
+  const start = slices[0]!;
+  const radius = start.ring.thickness / 2;
+  // Closest together at the tip, where the outline turns fastest.
+  const distances = Array.from({ length: 13 }, (_, i) => TONGUE_CORNER * (1 - Math.cos((i / 12) * (Math.PI / 2))));
+  const tip = distances.map((distance): Placed => {
+    const along = start.along + distance;
+    const i = Math.max(1, slices.findIndex((slice) => slice.along >= along - 1e-9));
+    const [a, b] = [slices[i - 1]!, slices[i]!];
+    const ring = between(a.ring, b.ring, (along - a.along) / (b.along - a.along));
+    const cut = TONGUE_CORNER - Math.sqrt(TONGUE_CORNER ** 2 - (TONGUE_CORNER - distance) ** 2);
+    const left = Math.max(0, 1 - distance / radius);
+    // Not quite to a point, or its normals would mean nothing.
+    const inset = radius * 0.96 * (1 - Math.sqrt(1 - left ** 2));
+    return { ring: swollen(narrowed(ring, cut), () => -inset, -left), along };
+  });
+  return [...tip, ...slices.filter(({ along }) => along > start.along + TONGUE_CORNER + 0.02)];
+}
+
 /**
  * How a support's foot spreads out where it meets the shell. A marble lying
  * against both would stay clear of it: keep it in the hollow between them.
  */
 const FOOT = {
   /** How far it reaches past the ribbon's edges, and past its two faces. */
-  spread: 0.24,
-  rise: 0.18,
-  height: 0.4,
+  spread: .24,
+  rise: .18,
+  height: .32,
   /** Thickness at its rim. */
-  edge: 0.05,
+  edge: .05,
   /** 2 makes an ellipse; higher is blunter at the ends. */
   fullness: 2.4,
   slices: 9,

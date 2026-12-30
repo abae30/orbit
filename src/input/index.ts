@@ -27,7 +27,7 @@ interface Point {
 export function connectInput(
   surface: HTMLElement,
   commands: Pick<Simulation, "turn" | "shake">,
-  view: Pick<View, "shellRadius" | "zoom">,
+  view: Pick<View, "shellRadius" | "zoom"> & Partial<Pick<View, "shellCentre">>,
   /**
    * While this gives a function, fingers only move the viewpoint: it gets each
    * drag in shell radii, and nothing here turns or shakes the maze ball.
@@ -52,7 +52,8 @@ export function connectInput(
   }
 
   function fromCentre(point: Point): Point {
-    return { x: point.x - surface.clientWidth / 2, y: point.y - surface.clientHeight / 2 };
+    const { x, y } = view.shellCentre?.() ?? { x: 0, y: 0 };
+    return { x: point.x - surface.clientWidth / 2 - x, y: point.y - surface.clientHeight / 2 - y };
   }
 
   function moveOne({ twists, noticeShake }: OneFingerDrag, from: Point, to: Point, time: number) {
@@ -77,7 +78,11 @@ export function connectInput(
 
   /** `before` and `after` run from one finger to the other. */
   function moveTwo(before: Point, after: Point) {
-    if (!looking()) commands.turn({ x: 0, y: 0, z: angleBetween(before, after) });
+    const look = looking();
+    // One finger moved by the whole difference, so the pair as a whole by half of it.
+    const radius = 2 * view.shellRadius();
+    if (look) look((after.x - before.x) / radius, (after.y - before.y) / radius);
+    else commands.turn({ x: 0, y: 0, z: angleBetween(before, after) });
     view.zoom(
       Math.max(CLOSEST_FINGERS, length(after)) / Math.max(CLOSEST_FINGERS, length(before)),
     );

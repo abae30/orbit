@@ -8,7 +8,7 @@ import {
   WebGLRenderer,
 } from "three";
 import type { Quat, SimulationState, Vec3 } from "../simulation";
-import { conjugate, fromRotationVector, fromUpTo, multiply, rotate } from "../simulation/vector";
+import { conjugate, fromRotationVector, fromUpTo, multiply, rotate, subtract } from "../simulation/vector";
 import type { Track } from "../track";
 import { createFade } from "./fade";
 import { createFloorShadow } from "./floor-shadow";
@@ -17,6 +17,7 @@ import { FULL_QUALITY, type Quality } from "./quality";
 import { OUTER_RADIUS, createShell } from "./shell";
 import { createKeyLight, photographStudio } from "./studio";
 import { createTrackModel } from "./track";
+import { createFraming } from "./framing";
 import { createZoom } from "./zoom";
 
 const FIELD_OF_VIEW = 25;
@@ -49,6 +50,8 @@ export interface View {
   zoom(factor: number): void;
   /** The shell's present radius on screen, in CSS pixels. */
   shellRadius(): number;
+  /** Where the shell's centre is on screen, in CSS pixels from the middle of the window, y down. */
+  shellCentre(): { x: number; y: number };
   /** Change how much detail is drawn, from the next `draw`. Starts at FULL_QUALITY. */
   setQuality(quality: Readonly<Quality>): void;
 }
@@ -85,6 +88,8 @@ export function createView(track: Track): View {
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 1, 500);
 
   const zoom = createZoom();
+  const framing = createFraming();
+  let shift = { x: 0, y: 0 };
 
   let compiled = false;
   let quality = FULL_QUALITY;
@@ -155,6 +160,16 @@ export function createView(track: Track): View {
         camera.zoom = zoom.size();
         camera.updateProjectionMatrix();
       }
+      // Where the marble would be with the maze ball in the middle of the window.
+      const seen = rotate(conjugate(multiply(eye, page)), subtract(state.marble.position, camera.position));
+      const reach = (-seen.z * Math.tan((FIELD_OF_VIEW * Math.PI) / 360)) / zoom.size();
+      shift = framing.follow(
+        { x: seen.x / (reach * camera.aspect), y: seen.y / reach },
+        zoom.size(),
+        elapsed,
+      );
+      // Sliding the picture, not the camera, keeps the player's angle as it is.
+      camera.setViewOffset(width, height, (shift.x * width) / 2, (-shift.y * height) / 2, width, height);
       mazeBall.quaternion.copy(state.orientation);
       mazeBall.position.copy(state.position);
       trackModel.move(state.parts);
@@ -196,6 +211,7 @@ export function createView(track: Track): View {
     zoom: zoom.by,
     shellRadius: () =>
       (Math.min(window.innerWidth, window.innerHeight) * FILL * zoom.size()) / 2,
+    shellCentre: () => ({ x: (-shift.x * width) / 2, y: (shift.y * height) / 2 }),
     setQuality,
   };
 }

@@ -1,9 +1,6 @@
-/**
- * Largest size, as a multiple of the opening view. The shell stays centred, so
- * any larger and a marble lying at its bottom would be outside the window, and
- * so would the edge that is dragged to Twist.
- */
-const LARGEST = 1.3;
+/** Smallest and largest sizes, as multiples of the opening view. Close up, the picture follows the marble. */
+const SMALLEST = 0.5;
+const LARGEST = 3.5;
 /** Seconds in which most of a change happens, so notches of a wheel do not jump. */
 const EASE = 0.05;
 
@@ -14,7 +11,7 @@ export function createZoom() {
   return {
     /** Ask for a view this many times larger. */
     by(factor: number) {
-      wanted = Math.min(LARGEST, Math.max(1, wanted * factor));
+      wanted = Math.min(LARGEST, Math.max(SMALLEST, wanted * factor));
     },
     /** Move towards what was asked for as seconds pass. */
     ease(elapsed: number) {

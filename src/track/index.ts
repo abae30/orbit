@@ -57,6 +57,8 @@ export interface Section {
    * pose it starts in. Leave room for it to swing: it passes through fixed track.
    */
   hinge?: Hinge;
+  /** Parts that swing over or beside it and are no part of the route, such as a gate. */
+  flaps?: readonly Flap[];
   /**
    * What the marble runs on, when that is not a ribbon. Nothing joins on to it, so
    * let its ends reach into its neighbours' plastic. Not for a moving part.
@@ -95,10 +97,27 @@ export interface Hinge {
   /** The furthest it swings each way from its starting pose, in radians. Unlimited if left out. */
   limits?: readonly [min: number, max: number];
   /**
+   * Friction on the axle: the share of its swinging speed lost per second. A part
+   * that hangs well below its axle needs some, or it swings to and fro for ages.
+   */
+  drag?: number;
+  /**
    * Shows what it turns on: on each side, a round boss on the section from `from`
    * centimetres off the hinge's middle, and a steel pin from it out to `to`.
    */
-  axle?: { from: number; to: number };
+  axle?: {
+    from: number;
+    to: number;
+    /** Drawn with half the triangles, which shows only at the closest zoom. */
+    light?: boolean;
+  };
+  /** Ribbons that swing with it but are no part of the route, such as the arms it hangs by. */
+  bars?: readonly (readonly Station[])[];
+}
+
+/** A moving part made of its hinge's bars alone. */
+export interface Flap extends Hinge {
+  color: TrackColor;
 }
 
 export interface Track {
@@ -114,7 +133,7 @@ export interface Track {
 export interface Piece extends Shape {
   section: string;
   /** What it is, unless it is a length of the track itself. */
-  fitting: "joint" | "support" | "axle" | "trim" | null;
+  fitting: "joint" | "support" | "axle" | "trim" | "bar" | null;
   color: TrackColor | "steel";
   step: number;
   /** Which of the track's moving parts it belongs to, if any, as an index. */
@@ -157,7 +176,7 @@ export interface Spot {
   up: Vec3;
 }
 
-/** A section on a hinge. Its shape is in the maze ball's axes, in its starting pose. */
+/** A section on a hinge, or a flap. Its shape is in the maze ball's axes, in its starting pose. */
 export interface MovingPart {
   hinge: Hinge;
   solid: Mesh;
@@ -166,7 +185,7 @@ export interface MovingPart {
 export interface BuiltTrack {
   /** Everything fixed that the marble can touch. The route in it has no internal seams. */
   solid: Mesh;
-  /** The hinged sections, in playing order. */
+  /** The hinged sections and the flaps, in playing order. */
   parts: MovingPart[];
   /** The same surface, divided for drawing. */
   pieces: Piece[];
@@ -195,6 +214,8 @@ const CLASP = { before: 0.3, after: 0.3, thickness: 0.085 };
 const SUPPORT_SPACING = 0.15;
 const PIN_RADIUS = 0.13;
 const BOSS_RADIUS = 0.25;
+/** The roundness of an axle that is to be light. */
+const LIGHT = { corner: [CORNER[0]!, CORNER.at(-1)!], sides: 16 };
 
 interface Slice {
   ring: Ring;
@@ -228,13 +249,17 @@ export function buildTrack(sections: readonly Section[]): BuiltTrack {
 function build(sections: readonly Section[]): BuiltTrack {
   const { links, starts } = linkUp(sections);
   const fixed = links.filter(({ part }) => part === null);
-  const hinges = sections.flatMap(({ hinge }) => hinge ?? []);
+  const hinges = sections.flatMap(({ hinge, flaps = [] }): Hinge[] => (hinge ? [hinge, ...flaps] : [...flaps]));
   const moving = hinges.map((_, i) => links.filter(({ part }) => part === i));
 
   const pieces: Piece[] = [];
   const fittings: { part: number | null; solid: Mesh }[] = [];
+  let hinged = 0;
   const bowls: BowlLook[] = [];
   for (const section of sections) {
+    if (section.hinge) hinged++;
+    const firstFlap = hinged;
+    hinged += section.flaps?.length ?? 0;
     const own = links.filter(({ from }) => from.section === section);
     const start = starts.get(section)!;
     if (section.form?.kind === "bowl") {
@@ -256,7 +281,7 @@ function build(sections: readonly Section[]): BuiltTrack {
       });
     } else if (own.length === 0) continue;
     else pieces.push(...drawnTrack(own));
-    for (const { solid, ...piece } of fittingsOf(section, start.step, own, fixed)) {
+    for (const { solid, ...piece } of fittingsOf(section, start.step, own, fixed, firstFlap)) {
       pieces.push(...piece.drawn);
       fittings.push({ part: piece.part, solid });
     }
@@ -336,6 +361,7 @@ function linkUp(sections: readonly Section[]) {
       links.push({ from: from!, to, startsRibbon: i === 0 && !joined, endsRibbon: i === spans.length - 1 && !goesOn, part });
       from = to;
     });
+    parts += section.flaps?.length ?? 0;
     step += section.steps;
   });
   return { links, starts };
@@ -401,8 +427,8 @@ interface Fitting {
   drawn: Piece[];
 }
 
-/** Everything on a section besides its ribbon: the joint at its start, its trim, its supports and its axle. */
-function fittingsOf(section: Section, step: number, own: readonly Link[], fixed: readonly Link[]): Fitting[] {
+/** Everything on a section besides its ribbon: the joint at its start, its trim, its supports and what swings on hinges. */
+function fittingsOf(section: Section, step: number, own: readonly Link[], fixed: readonly Link[], firstFlap: number): Fitting[] {
   const part = own[0]?.part ?? null;
   const fittings: Fitting[] = [];
   const add = (
@@ -452,18 +478,28 @@ function fittingsOf(section: Section, step: number, own: readonly Link[], fixed:
     const nearest = own.reduce((best, link) => (away(link) < away(best) ? link : best));
     addBand("support", "off-white", own, nearest.from.travelled, CLASP);
   }
-  if (section.hinge?.axle) {
-    const { at, axis, axle } = section.hinge;
-    for (const side of [1, -1]) {
-      const boss = turnedSolid(at, scale(axis, side), knob(axle.from, axle.from + 0.36, BOSS_RADIUS, 0.05));
-      add("axle", section.color, part, boss, [boss]);
-      const pin = turnedSolid(at, scale(axis, side), [
-        ...knob(axle.from + 0.2, axle.to - 0.1, PIN_RADIUS, 0.02).slice(0, -2),
-        ...knob(axle.to - 0.12, axle.to, PIN_RADIUS * 1.55, 0.05).slice(1),
+  const addHinge = ({ at, axis, axle, bars = [] }: Hinge, color: TrackColor, part: number | null) => {
+    for (const stations of bars) {
+      const slices = spaced(sweep(stations));
+      add("bar", color, part, solidRibbon(slices.map(({ ring }) => ring)), [
+        drawnRibbon(rounded(rounded(slices), true), { closed: [true, true], coarse: "support" }),
       ]);
+    }
+    if (!axle) return;
+    const corner = axle.light ? LIGHT.corner : CORNER;
+    const sides = axle.light ? LIGHT.sides : undefined;
+    for (const side of [1, -1]) {
+      const boss = turnedSolid(at, scale(axis, side), knob(axle.from, axle.from + 0.36, BOSS_RADIUS, 0.05, corner), sides);
+      add("axle", color, part, boss, [boss]);
+      const pin = turnedSolid(at, scale(axis, side), [
+        ...knob(axle.from + 0.2, axle.to - 0.1, PIN_RADIUS, 0.02, corner).slice(0, -2),
+        ...knob(axle.to - 0.12, axle.to, PIN_RADIUS * 1.55, 0.05, corner).slice(1),
+      ], sides);
       add("axle", "steel", null, pin, [pin]);
     }
-  }
+  };
+  if (section.hinge) addHinge(section.hinge, section.color, part);
+  section.flaps?.forEach((flap, i) => addHinge(flap, flap.color, firstFlap + i));
   return fittings;
 }
 
@@ -479,8 +515,8 @@ function spaced(rings: readonly Ring[]): Placed[] {
 }
 
 /** The profile of a round bar with rounded corners. */
-function knob(from: number, to: number, radius: number, corner: number): [number, number][] {
-  const start = CORNER.map((a): [number, number] => [
+function knob(from: number, to: number, radius: number, corner: number, angles = CORNER): [number, number][] {
+  const start = angles.map((a): [number, number] => [
     from + corner * (1 - Math.sin(a)),
     radius - corner * (1 - Math.cos(a)),
   ]);

@@ -439,7 +439,7 @@ const AROUND = 28;
  * other as pairs of distance along the axis and radius, and must start and end on
  * the axis. Points twice in a row make a sharp corner.
  */
-export function turnedSolid(at: Vec3, axis: Vec3, profile: readonly (readonly [number, number])[]): Shape {
+export function turnedSolid(at: Vec3, axis: Vec3, profile: readonly (readonly [number, number])[], sides = AROUND): Shape {
   const along = unit(axis);
   const across = unit(cross(along, Math.abs(along.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 }));
   const other = cross(along, across);
@@ -451,17 +451,17 @@ export function turnedSolid(at: Vec3, axis: Vec3, profile: readonly (readonly [n
     const [d0, r0] = profile[Math.max(0, i - 1)]!;
     const [d1, r1] = profile[Math.min(profile.length - 1, i + 1)]!;
     const size = Math.hypot(d1 - d0, r1 - r0) || 1;
-    for (let j = 0; j < AROUND; j++) {
-      const angle = (2 * Math.PI * j) / AROUND;
+    for (let j = 0; j < sides; j++) {
+      const angle = (2 * Math.PI * j) / sides;
       const out = add(scale(across, Math.cos(angle)), scale(other, Math.sin(angle)));
       vertices.push(...Object.values(add(at, add(scale(along, distance), scale(out, radius)))));
       const normal = add(scale(out, (d1 - d0) / size), scale(along, -(r1 - r0) / size));
       normals.push(...Object.values(normal));
       strip.push(0, distance, 0, 2 * radius);
       if (i === 0) continue;
-      const a = i * AROUND + j;
-      const b = i * AROUND + ((j + 1) % AROUND);
-      indices.push(a - AROUND, a, b - AROUND, b - AROUND, a, b);
+      const a = i * sides + j;
+      const b = i * sides + ((j + 1) % sides);
+      indices.push(a - sides, a, b - sides, b - sides, a, b);
     }
   });
   return {

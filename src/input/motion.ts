@@ -21,32 +21,54 @@ export function poseFromAngles(alpha: number, beta: number, gamma: number): Quat
 }
 
 /**
- * Tells how far the phone has turned since the last reading, as a rotation
- * vector in the screen's axes as it was first held. Bringing the phone back to
- * how it was held adds up to no turn at all.
+ * The scene's axes in the room: up is the room's up, and the scene faces whoever
+ * holds the phone, however far back it is tipped.
  */
-export function createTurnReader() {
-  let first: Quat | null = null;
+function facingHolder(pose: Quat): Quat {
+  const up = rotate(conjugate(pose), { x: 0, y: 0, z: 1 });
+  const flat = Math.hypot(up.x, up.y);
+  const top = flat > 0.2 ? { x: up.x / flat, y: up.y / flat, z: 0 } : { x: 0, y: 1, z: 0 };
+  // Towards the holder are both the screen's front and, along the screen, its lower side.
+  const front = rotate(pose, { x: -top.x, y: -top.y, z: 1 });
+  return multiply(
+    fromRotationVector({ x: 0, y: 0, z: Math.atan2(front.x, -front.y) }),
+    fromRotationVector({ x: Math.PI / 2, y: 0, z: 0 }),
+  );
+}
+
+/**
+ * Follows the phone as if the maze ball were held in the same hand: it turns in
+ * the room by exactly as much as the phone, about the same line. Bringing the
+ * phone back to how it was held adds up to no turn at all.
+ */
+export function createHands() {
+  let scene: Quat | null = null;
   let last: Quat | null = null;
+  let lean = 0;
   let paused = false;
   return {
+    /** The turn since the last reading, as a rotation vector in the scene's axes. */
     turn(pose: Quat): Vec3 {
-      first ??= pose;
-      if (paused && last) first = multiply(multiply(pose, conjugate(last)), first);
-      if (paused) last = pose;
+      const before = paused || !last ? pose : last;
+      if (paused || !scene) scene = facingHolder(pose);
       paused = false;
-      const turned = toRotationVector(multiply(pose, conjugate(last ?? pose)));
       last = pose;
-      return rotate(conjugate(first), turned);
+      const up = rotate(conjugate(pose), { x: 0, y: 0, z: 1 });
+      // Lying flat, no side of the screen is up, so the picture stays as it was.
+      const sure = Math.min(1, Math.max(0, (Math.hypot(up.x, up.y) - 0.2) / 0.2));
+      const off = Math.atan2(up.x, up.y) - lean;
+      lean += sure * Math.atan2(Math.sin(off), Math.cos(off));
+      return rotate(conjugate(scene), toRotationVector(multiply(pose, conjugate(before))));
     },
+    /** Radians from the phone's top edge, clockwise, to the side of the screen that is up in the room. */
+    lean: () => lean,
+    /** From the phone's axes to the scene's. */
+    toScene: (v: Vec3): Vec3 => (scene && last ? rotate(multiply(conjugate(scene), last), v) : v),
     /** Take the way the phone is held now as the one that is level. */
     level() {
-      first = last;
+      if (last) scene = facingHolder(last);
     },
-    /**
-     * Leave out however the phone is moved until the next reading. Play goes on
-     * from there as if the phone, and the way that is level, had been carried along.
-     */
+    /** Leave out however the phone is moved until the next reading, and go on from there. */
     pause() {
       paused = true;
     },

@@ -1,5 +1,5 @@
 import { connectInput, connectReset } from "./input";
-import { createTurnReader, followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
+import { createHands, followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
 import { type View, createView } from "./rendering";
 import { createResetIcon } from "./reset-icon";
 import { type Progress, type Vec3, createSimulation } from "./simulation";
@@ -12,6 +12,8 @@ import { firstTrack } from "./track/first-track";
  */
 const asked = new URLSearchParams(location.search);
 const TURN = Number(asked.get("turn") ?? 1);
+/** To compare by feel: ?upright=0 leaves the picture fixed to the phone, with down at its lower edge. */
+const UPRIGHT = asked.get("upright") !== "0";
 /** Quality adjusts itself unless the address asks for one level, as with ?quality=0 for the best. */
 const LEVEL = asked.has("quality") ? Math.round(Number(asked.get("quality"))) || 0 : undefined;
 
@@ -22,15 +24,20 @@ async function start() {
 
   /** Whether the phone's motion is what turns the maze ball. */
   let moving = false;
-  const hands = createTurnReader();
-  const pageAngle = () => (moving ? (screen.orientation?.angle ?? 0) : 0);
-  /** From the page's axes to the phone's, which differ once the browser turns the page. */
-  const toPhone = (v: Vec3) =>
+  const hands = createHands();
+  /**
+   * Degrees by which the page is turned from upright in the room, so that the
+   * picture can be turned back and down is always towards the floor.
+   */
+  const pageAngle = () =>
+    moving ? (screen.orientation?.angle ?? 0) - (UPRIGHT ? (hands.lean() * 180) / Math.PI : 0) : 0;
+  /** From the page's axes to the scene's. */
+  const toScene = (v: Vec3) =>
     rotate(fromRotationVector({ x: 0, y: 0, z: (-pageAngle() * Math.PI) / 180 }), v);
 
   connectInput(
     view.canvas,
-    { turn: (by) => simulation.turn(toPhone(by)), shake: (push) => simulation.shake(toPhone(push)) },
+    { turn: (by) => simulation.turn(toScene(by)), shake: (push) => simulation.shake(toScene(push)) },
     view,
   );
   const resetIcon = createResetIcon();
@@ -64,7 +71,10 @@ async function start() {
       button.remove();
       // Both need the tap itself, so neither may wait for the other.
       const following = followMotion(
-        ({ x, y, z }) => simulation.pull({ x, y: y - 981, z }),
+        (jolt) => {
+          const { x, y, z } = hands.toScene(jolt);
+          simulation.pull({ x, y: y - 981, z });
+        },
         (pose) => {
           // Some phones go on sending readings to a page that is out of sight.
           if (document.hidden) return;

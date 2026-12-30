@@ -107,7 +107,7 @@ export function drawnRibbon(slices: readonly Placed[]): Shape {
     indices.push(...wall(first, second));
     first = second;
   }
-  // Closed at both ends, even where it joins the next: that one may have faded.
+  // Closed at both ends, even where it joins the next.
   indices.push(...cap(addRing(head, scale(head.ring.heading, -1)), "start"));
   indices.push(...cap(addRing(tail, tail.ring.heading), "finish"));
   return {

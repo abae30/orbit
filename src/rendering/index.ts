@@ -10,7 +10,6 @@ import {
 import type { SimulationState } from "../simulation";
 import { conjugate, fromRotationVector, rotate, subtract } from "../simulation/vector";
 import type { Track } from "../track";
-import { createFade } from "./fade";
 import { createFloorShadow } from "./floor-shadow";
 import { createMarble } from "./marble";
 import { FULL_QUALITY, type Quality } from "./quality";
@@ -23,18 +22,16 @@ import { createZoom } from "./zoom";
 const FIELD_OF_VIEW = 25;
 /** Share of the window's shorter side that the shell fills in the opening view. */
 const FILL = 0.78;
-/** Pieces fade while the view is larger than this multiple of the opening one. */
-const FADES_ABOVE = 1.05;
 
 export interface View {
   canvas: HTMLCanvasElement;
   /**
    * Draw one moment of the simulation, fitted to the window's present size.
-   * `elapsed` is the seconds since the last call, by which zoom and Fade ease.
+   * `elapsed` is the seconds since the last call, by which the zoom eases.
    * `pageAngle` is the degrees by which the browser has turned the page on the screen.
    */
   draw(state: SimulationState, elapsed: number, pageAngle?: number): void;
-  /** Ask for a view this many times larger, within a small range. */
+  /** Ask for a view this many times larger, within its range. */
   zoom(factor: number): void;
   /** The shell's present radius on screen, in CSS pixels. */
   shellRadius(): number;
@@ -67,7 +64,6 @@ export function createView(track: Track): View {
   const shell = createShell(studio);
   const trackModel = createTrackModel(track);
   mazeBall.add(shell, trackModel.group);
-  const fade = createFade(trackModel.pieces);
   scene.add(mazeBall);
 
   const marble = createMarble();
@@ -79,7 +75,6 @@ export function createView(track: Track): View {
   const framing = createFraming();
   let shift = { x: 0, y: 0 };
 
-  let compiled = false;
   let quality = FULL_QUALITY;
   let width = 0;
   let height = 0;
@@ -121,11 +116,8 @@ export function createView(track: Track): View {
     camera.updateProjectionMatrix();
   }
 
-  /** Faded pieces are still there, so the marble goes on reflecting them as they are. */
   function reflect() {
-    fade.whileSolid(() =>
-      marble.reflect(renderer, scene, studio, [shell, floorShadow.object]),
-    );
+    marble.reflect(renderer, scene, studio, [shell, floorShadow.object]);
   }
 
   return {
@@ -157,12 +149,6 @@ export function createView(track: Track): View {
       marble.move(state.marble);
       trackModel.shadeNear(state.marble.position);
       mazeBall.updateMatrixWorld();
-      fade.update({
-        eye: camera.position,
-        marble: state.marble.position,
-        zoomedIn: zoom.size() > FADES_ABOVE,
-        elapsed,
-      });
 
       // The whole state, so that anything that can move counts.
       const pose = JSON.stringify(state);
@@ -178,13 +164,6 @@ export function createView(track: Track): View {
         reflect();
         reflectionIsOld = false;
         framesSinceReflected = 0;
-      }
-      if (!compiled) {
-        compiled = true;
-        fade.whileReady(() => {
-          reflect();
-          renderer.render(scene, camera);
-        });
       }
       renderer.render(scene, camera);
     },

@@ -27,14 +27,6 @@ export interface PlasticOptions {
   metal?: boolean;
 }
 
-export interface Plastic extends MeshStandardMaterial {
-  /**
-   * How solid the pieces at either end are, from 0 to 1. A faded piece meets a
-   * solid one gradually, and not at a hard edge.
-   */
-  neighbours: Vector2;
-}
-
 const VARYINGS = /* glsl */ `
   varying vec4 vStrip;
   varying vec4 vSeen;
@@ -48,9 +40,7 @@ const DECLARATIONS = /* glsl */ `
   /** Tens, or -1 for none; ones, or -1 for no number; place along the track; height. */
   uniform vec4 number;
   uniform vec3 ink;
-  uniform vec3 solidColor;
   uniform vec2 extent;
-  uniform vec2 neighbours;
   uniform vec2 seams;
   #define SPREAD ${SPREAD.toFixed(3)}
 
@@ -155,13 +145,6 @@ const COLORING = /* glsl */ `
   float number_ = inNumber();
   float soft = clamp(fwidth(number_), 0.004, 0.05);
   float inked = smoothstep(-0.5 * soft, 0.5 * soft, number_);
-  {
-    // Where a faded piece meets a solid one, it becomes as solid.
-    vec2 near = 1.0 - smoothstep(0.0, 0.42, vec2(vStrip.y - extent.x, extent.y - vStrip.y));
-    float solid = max(near.x * neighbours.x, near.y * neighbours.y);
-    diffuseColor = mix(diffuseColor, vec4(solidColor, 1.0), solid);
-    totalEmissiveRadiance *= 1.0 - solid;
-  }
   // Pigment is never spread perfectly evenly.
   diffuseColor.rgb *= 0.985 + 0.03 * noise(vOwn * 1.1);
   // The hairline where two sections meet.
@@ -242,7 +225,7 @@ const SHADE = /* glsl */ `
 export function createPlastic(
   surroundings: Surroundings,
   { color, number, from, to, seams, metal = false }: PlasticOptions,
-): Plastic {
+): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
     color,
     roughness: metal ? 0.28 : 0.25,
@@ -250,7 +233,6 @@ export function createPlastic(
     // The back sides would include the hidden ends of each piece.
     shadowSide: FrontSide,
   });
-  const neighbours = new Vector2();
   const tens = number && number.value > 9 ? Math.floor(number.value / 10) : -1;
   const uniforms = {
     ...surroundings,
@@ -258,9 +240,7 @@ export function createPlastic(
       value: number ? new Vector4(tens, number.value % 10, number.along, number.size) : new Vector4(-1, -1, 0, 1),
     },
     ink: { value: number?.ink ?? color },
-    solidColor: { value: color.clone() },
     extent: { value: new Vector2(from, to) },
-    neighbours: { value: neighbours },
     seams: { value: new Vector2(...seams.map(Number)) },
   };
   material.onBeforeCompile = (shader) => {
@@ -275,5 +255,5 @@ export function createPlastic(
       .replace("#include <normal_fragment_maps>", RELIEF)
       .replace("#include <aomap_fragment>", LIGHT + SHADE);
   };
-  return Object.assign(material, { neighbours });
+  return material;
 }

@@ -85,7 +85,7 @@ export interface Track {
   sections: readonly Section[];
 }
 
-/** A short length of track, or something that holds it, drawn separately so that it can fade by itself. */
+/** A short length of track, or something that holds it, drawn as one mesh. */
 export interface Piece extends Shape {
   section: string;
   /** What it is, unless it is a length of the track itself. */
@@ -96,8 +96,6 @@ export interface Piece extends Shape {
   part: number | null;
   /** The number of its step, where it reaches near enough to show some of it. */
   number: StepNumber | null;
-  /** Whether the next piece in the list carries straight on from this one. */
-  continues: boolean;
   /** Whether it meets another section's ribbon at its start and at its end. */
   seams: readonly [start: boolean, end: boolean];
 }
@@ -310,7 +308,6 @@ function drawnTrack(links: readonly Link[]): Piece[] {
       part: head.part,
       // Two digits are about as wide as they are high.
       number: from < NUMBER_AT + size && to > NUMBER_AT - size ? { value: step, along: NUMBER_AT, size } : null,
-      continues: i + 1 < runs.length,
       seams: [i === 0 && !head.startsRibbon, i + 1 === runs.length && !run.at(-1)!.endsRibbon],
     };
   });
@@ -337,7 +334,7 @@ function fittingsOf(section: Section, own: readonly Link[], fixed: readonly Link
     fittings.push({
       part,
       solid,
-      drawn: shapes.map((shape, i) => ({
+      drawn: shapes.map((shape) => ({
         ...shape,
         section: section.name,
         fitting,
@@ -345,7 +342,6 @@ function fittingsOf(section: Section, own: readonly Link[], fixed: readonly Link
         step,
         part,
         number: null,
-        continues: i + 1 < shapes.length,
         seams: [false, false],
       })),
     });

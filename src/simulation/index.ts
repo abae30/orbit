@@ -1,9 +1,13 @@
 import RAPIER from "@dimforge/rapier3d-compat";
-import { MARBLE_RADIUS, SHELL_RADIUS } from "../dimensions";
+import { MARBLE_RADIUS } from "../dimensions";
+import type { Track } from "../track";
+import { firstTrack } from "../track/first-track";
 import { createHandling } from "./handling";
 import { createShellContact } from "./shell-contact";
+import { type Progress, createTrackContact } from "./track-contact";
 import { type Quat, type Vec3, lerp, slerp } from "./vector";
 
+export type { Progress } from "./track-contact";
 export type { Quat, Vec3 } from "./vector";
 
 /**
@@ -18,6 +22,8 @@ export interface SimulationState {
     velocity: Vec3;
     orientation: Quat;
   };
+  /** How the marble is getting on along the track. */
+  progress: Progress;
 }
 
 export interface Simulation {
@@ -36,15 +42,21 @@ export interface Simulation {
 }
 
 export interface SimulationOptions {
-  /** Where the marble is released. Defaults to resting at the bottom. */
+  /** Defaults to the first track. */
+  track?: Track;
+  /** Where the marble is released. Defaults to the track's start. */
   marbleStart?: Vec3;
 }
 
 /** Physics always moves in steps of this length, whatever the display does. */
-const STEP = 1 / 240;
+const STEP = 1 / 480;
 /** A gap longer than this, in seconds, is a pause and not a slow frame. */
 const LONGEST_FRAME = 0.25;
 const GRAVITY = 981;
+/** Tells the engine the typical size of things, which sets its tolerances. */
+const LENGTH_UNIT = 10;
+/** Contact stiffness in hertz. Softer lets the marble sink in, and fast hits push through. */
+const CONTACT_FREQUENCY = 120;
 const STEEL_DENSITY = 7.8;
 /** Stands in for rolling resistance, which the physics engine does not model. */
 const ROLLING_DAMPING = 1.5;
@@ -54,19 +66,18 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
 
   const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
   world.timestep = STEP;
+  world.lengthUnit = LENGTH_UNIT;
+  world.integrationParameters.contact_natural_frequency = CONTACT_FREQUENCY;
 
-  const start = options.marbleStart ?? { x: 0, y: MARBLE_RADIUS - SHELL_RADIUS, z: 0 };
+  const track = options.track ?? firstTrack;
+  const start = options.marbleStart ?? track.start;
   const mazeBall = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
   const marble = world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(start.x, start.y, start.z)
-      .setAngularDamping(ROLLING_DAMPING)
-      .setCcdEnabled(true)
-      // Meet surfaces up to a marble's width ahead instead of sinking in first.
-      .setSoftCcdPrediction(2 * MARBLE_RADIUS)
-      .setCanSleep(false),
+      .setAngularDamping(ROLLING_DAMPING),
   );
-  world.createCollider(
+  const marbleCollider = world.createCollider(
     RAPIER.ColliderDesc.ball(MARBLE_RADIUS)
       .setDensity(STEEL_DENSITY)
       .setFriction(0.3)
@@ -74,6 +85,8 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
     marble,
   );
   const shellContact = createShellContact(world, mazeBall);
+
+  const trackContact = createTrackContact(world, mazeBall, marbleCollider, track);
 
   const handling = createHandling();
 
@@ -84,6 +97,7 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
       velocity: { ...marble.linvel() },
       orientation: { ...marble.rotation() },
     },
+    progress: trackContact.follow(marble.translation()),
   });
 
   let unspent = 0;
@@ -125,6 +139,7 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
           velocity: lerp(previous.marble.velocity, current.marble.velocity, t),
           orientation: slerp(previous.marble.orientation, current.marble.orientation, t),
         },
+        progress: { ...current.progress },
       };
     },
   };

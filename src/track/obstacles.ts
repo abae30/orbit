@@ -412,7 +412,7 @@ export function funnel(
  * beyond and below it.
  *
  * Footprint: 10.2 x 3.2 x 3 as it comes: 4 to the lip, the `gap`, and 4.8 of catcher.
- * It leaves straight ahead, 2.1 lower. Keep the space above the gap free. A marble
+ * It leaves straight ahead, 2.1 lower, or by as much as it may `brake` uphill. Keep the space above the gap free. A marble
  * needs about 26 to be carried across, which the run gives it if it is let go; held
  * back, it drops into the gap. Harder: a wider `gap`, a narrower catcher `width`.
  */
@@ -425,6 +425,8 @@ export function launchJump(
     /** From the lip down to the catcher. */
     drop = 1.1,
     width = 2.6,
+    /** Degrees by which the catcher's end climbs, which slows the marble down. */
+    brake = 0,
   } = {},
 ): Obstacle {
   const pen = new Pen(from);
@@ -436,7 +438,7 @@ export function launchJump(
   const land = [
     level.here({ width, rim: 0.7, thickness: 0.3 }),
     level.go(2.6),
-    level.go(2.2, shapeOf(from)),
+    ...(brake > 0 ? level.climb(brake, 2.2, shapeOf(from)) : [level.go(2.2, shapeOf(from))]),
   ];
   return {
     sections: [

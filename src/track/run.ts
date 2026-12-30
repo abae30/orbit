@@ -1,4 +1,4 @@
-import { type Vec3, add, scale } from "../simulation/vector";
+import { type Vec3, add, length, scale, subtract, unit } from "../simulation/vector";
 import { strut } from "./both-sides";
 import type { Section, Station, Support, TrackColor } from "./index";
 import { post, prop } from "./mainstays";
@@ -39,8 +39,18 @@ export const posed = ([x, y, z, ahead, aheadY, aheadZ, up, upY, upZ]: Pose, widt
  */
 export function run({ name, color, steps, width, rim, twoFaced }: Run, from: Station | null, poses: readonly Pose[]): Section {
   const back = twoFaced ? { back: [rim, rim] as const } : {};
-  const stations = poses.map((pose) => ({ ...posed(pose, width, rim), ...back }));
-  return { name, color, steps, stations: from ? [{ ...from, ...back }, ...stations] : stations };
+  const placed = poses.map((pose) => ({ ...posed(pose, width, rim), ...back }));
+  const stations: Station[] = from ? [{ ...from, ...back }, ...placed] : placed;
+  return { name, color, steps, stations: stations.map((station, i) => ({ ...station, ...swaying(stations, i) })) };
+}
+
+/** Lets the ribbon roll over evenly through a station between two others. */
+function swaying(stations: readonly Station[], i: number): Pick<Station, "rolling"> {
+  const [before, after] = [stations[i - 1], stations[i + 1]];
+  if (!before || !after) return {};
+  const here = stations[i]!;
+  const apart = length(subtract(here.at, before.at)) + length(subtract(after.at, here.at));
+  return { rolling: scale(subtract(unit(after.up), unit(before.up)), 1 / apart) };
 }
 
 export const endOf = ({ stations }: Section): Station => stations.at(-1)!;

@@ -10,6 +10,11 @@ export interface Station {
   heading: Vec3;
   /** Which way the running surface faces. Need not be exactly square to `heading`. */
   up: Vec3;
+  /**
+   * How `up` changes here for each centimetre on. Left out, the ribbon comes to a station
+   * without rolling over any further, which over a row of them makes it sway.
+   */
+  rolling?: Vec3;
   /** Across the running surface, edge to edge. */
   width: number;
   /** How far the edges curl up above the middle. */
@@ -124,7 +129,9 @@ function ringBetween(a: Station, b: Station, chord: number, t: number): Ring {
 
   const eased = 3 * t2 - 2 * t3;
   const heading = unit(along(slope));
-  const facing = lerp(unit(a.up), unit(b.up), eased);
+  const leaning = (axis: "x" | "y" | "z") =>
+    blend(unit(a.up)[axis], (a.rolling?.[axis] ?? 0) * chord, unit(b.up)[axis], (b.rolling?.[axis] ?? 0) * chord);
+  const facing = a.rolling || b.rolling ? { x: leaning("x"), y: leaning("y"), z: leaning("z") } : lerp(unit(a.up), unit(b.up), eased);
   const up = unit(subtract(facing, scale(heading, dot(facing, heading))));
   const width = a.width + (b.width - a.width) * eased;
   const edges = (p: Edges, q: Edges): Edges => [p[0] + (q[0] - p[0]) * eased, p[1] + (q[1] - p[1]) * eased];

@@ -821,6 +821,7 @@ export function backOf(
       at: subtract(station.at, scale(up, thickness)),
       heading: scale(heading, backwards ? -1 : 1),
       up: scale(up, -1),
+      ...(station.rolling && !backwards && { rolling: scale(station.rolling, -1) }),
       rims: turned(back),
       back: turned(rims),
     };

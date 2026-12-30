@@ -232,8 +232,10 @@ const NUMBER_SIZE = { most: 1.05, share: 0.56 };
 
 /** Where two sections meet, the second reaches back around the first like a socket. */
 const JOINT = { before: 0.42, after: 0.3, thickness: 0.075 };
-/** The band by which a support holds the track. */
-const CLASP = { before: 0.3, after: 0.3, thickness: 0.085 };
+/** The band by which a support holds the track. Its edges are worn rounder than they are deep. */
+const CLASP = { before: 0.32, after: 0.32, thickness: 0.085, corner: 0.17 };
+/** Around the edge of a clasp, finer than elsewhere because it is off-white against a color. */
+const CLASP_EDGE = [0, 20, 42, 66, 90].map((degrees) => (degrees * Math.PI) / 180);
 /** Least distance between a support's slices. */
 const SUPPORT_SPACING = 0.15;
 const PIN_RADIUS = 0.13;
@@ -698,7 +700,7 @@ function sliceAt(links: readonly Link[], along: number): Ring {
 function band(
   links: readonly Link[],
   at: number,
-  { before, after, thickness }: typeof JOINT,
+  { before, after, thickness, corner = thickness * 0.9 }: typeof JOINT & { corner?: number },
   side: (point: OutlinePoint) => number,
 ): Placed[] {
   const slices: Placed[] = [];
@@ -709,12 +711,12 @@ function band(
     };
     slices.push({ ring: swollen(sliceAt(links, at + offset), out, lean), along: offset + before });
   };
-  const corner = thickness * 0.9;
-  for (const a of CORNER) add(-before + corner * (1 - Math.cos(a)), Math.sin(a), -Math.cos(a));
+  const edge = corner > thickness ? CLASP_EDGE : CORNER;
+  for (const a of edge) add(-before + corner * (1 - Math.cos(a)), Math.sin(a), -Math.cos(a));
   const length = before + after - 2 * corner;
   const count = Math.ceil(length / 0.12);
   for (let i = 1; i < count; i++) add(-before + corner + (length * i) / count, 1, 0);
-  for (const a of [...CORNER].reverse()) add(after - corner * (1 - Math.cos(a)), Math.sin(a), Math.cos(a));
+  for (const a of [...edge].reverse()) add(after - corner * (1 - Math.cos(a)), Math.sin(a), Math.cos(a));
   return slices;
 }
 

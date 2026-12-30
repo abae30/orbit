@@ -48,8 +48,12 @@ const OPTICS = /* glsl */ `
   vec3 leaving(vec3 point, vec3 direction) {
     float along = dot(point, direction);
     vec3 exit = point + direction * (sqrt(max(0.0, along * along - dot(point, point) + OUTSIDE * OUTSIDE)) - along);
-    vec3 free = refract(direction, -normalize(exit), INDEX);
-    return dot(free, free) > 0.0 ? free : direction;
+    vec3 outward = normalize(exit);
+    vec3 free = refract(direction, -outward, INDEX);
+    if (dot(free, free) > 0.0) return free;
+    // The moulding's unevenness makes a few rays at the rim a hair too flat to leave. They skim off.
+    float steep = dot(direction, outward);
+    return steep > 0.7 ? normalize(direction - steep * outward) : direction;
   }
 `;
 
@@ -58,10 +62,13 @@ const OPTICS = /* glsl */ `
  */
 const SHAPE = /* glsl */ `
   /** Height of the lip at a distance along the surface from the join. */
+  float raised(float distance) {
+    return ${LIP.height.toFixed(4)} * smoothstep(${(LIP.halfWidth * 1.5).toFixed(4)}, ${(LIP.halfWidth * 0.7).toFixed(4)}, abs(distance));
+  }
+
   float lip(float distance) {
-    float raised = smoothstep(${(LIP.halfWidth * 1.5).toFixed(4)}, ${(LIP.halfWidth * 0.7).toFixed(4)}, abs(distance));
     float groove = distance / 0.034;
-    return ${LIP.height.toFixed(4)} * raised - ${LIP.groove.toFixed(4)} * exp(-groove * groove);
+    return raised(distance) - ${LIP.groove.toFixed(4)} * exp(-groove * groove);
   }
 
   float fromJoin(vec3 local) {
@@ -86,7 +93,8 @@ const VERTEX = /* glsl */ `
   varying vec3 vCentre;
   varying mat3 vTurn;
   void main() {
-    vLocal = position + normalize(position) * lip(fromJoin(position));
+    // The groove is only shaded: cut into the shape, it is a hairline that breaks up into dashes edge-on.
+    vLocal = position + normalize(position) * raised(fromJoin(position));
     vMap = uv;
     vCentre = modelMatrix[3].xyz;
     vec4 world = modelMatrix * vec4(vLocal, 1.0);
@@ -124,9 +132,10 @@ const VARYINGS = /* glsl */ `
   vec4 lookAcrossPixel() {
     vec3 ray = normalize(vPoint + vCentre - cameraPosition);
     float distance = fromJoin(vLocal);
-    float width = fwidth(distance);
+    // At the very rim the estimate of a pixel's width runs away.
+    float width = min(fwidth(distance), ${(LIP.halfWidth).toFixed(4)});
     bool onLip = abs(distance) < ${(LIP.halfWidth * 1.5).toFixed(4)} + width;
-    int count = onLip ? 8 : 1;
+    int count = onLip ? 16 : 1;
     float part = width / float(count);
     vec4 sum = vec4(0.0);
     vec3 before = shapeNormal(vLocal, distance - 0.5 * width);

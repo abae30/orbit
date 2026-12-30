@@ -19,6 +19,8 @@ export function createTrackPieces(track: Track): Mesh[] {
       geometry,
       new MeshStandardMaterial({ color: COLORS[piece.color], roughness: 0.45 }),
     );
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     mesh.name = `${piece.section}, step ${piece.step}`;
     return mesh;
   });

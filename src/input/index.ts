@@ -28,6 +28,11 @@ export function connectInput(
   surface: HTMLElement,
   commands: Pick<Simulation, "turn" | "shake">,
   view: Pick<View, "shellRadius" | "zoom">,
+  /**
+   * While this gives a function, fingers only move the viewpoint: it gets each
+   * drag in shell radii, and nothing here turns or shakes the maze ball.
+   */
+  looking: () => ((right: number, down: number) => void) | null = () => null,
 ): void {
   /** Where each finger or mouse holding the maze ball is: two at most. */
   const held = new Map<number, Point>();
@@ -54,6 +59,8 @@ export function connectInput(
     const radius = view.shellRadius();
     const right = (to.x - from.x) / radius;
     const down = (to.y - from.y) / radius;
+    const look = looking();
+    if (look) return look(right, down);
     if (twists) {
       const before = fromCentre(from);
       const after = fromCentre(to);
@@ -70,7 +77,7 @@ export function connectInput(
 
   /** `before` and `after` run from one finger to the other. */
   function moveTwo(before: Point, after: Point) {
-    commands.turn({ x: 0, y: 0, z: angleBetween(before, after) });
+    if (!looking()) commands.turn({ x: 0, y: 0, z: angleBetween(before, after) });
     view.zoom(
       Math.max(CLOSEST_FINGERS, length(after)) / Math.max(CLOSEST_FINGERS, length(before)),
     );

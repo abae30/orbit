@@ -1,5 +1,6 @@
 import { connectInput, connectReset } from "./input";
 import { type Motion, followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
+import { createPerspective } from "./input/perspective";
 import { type Held, createView } from "./rendering";
 import { FULL_QUALITY } from "./rendering/quality";
 import { createResetIcon } from "./reset-icon";
@@ -24,8 +25,9 @@ async function start() {
   }
 
   let motion: Motion | null = null;
+  const perspective = createPerspective();
   const pageAngle = () => (motion ? (screen.orientation?.angle ?? 0) : 0);
-  const held = (): Held | undefined => motion ? { up: motion.up, pageAngle: pageAngle() } : undefined;
+  const held = (): Held | undefined => motion ? { up: motion.up, pageAngle: pageAngle(), orbit: perspective.orbit() } : undefined;
   /** From the page's axes to the phone's, which differ once the browser turns the page. */
   const toPhone = (v: Vec3) =>
     rotate(fromRotationVector({ x: 0, y: 0, z: (-pageAngle() * Math.PI) / 180 }), v);
@@ -34,9 +36,23 @@ async function start() {
     view.canvas,
     { turn: (by) => simulation.turn(toPhone(by)), shake: (push) => simulation.shake(toPhone(push)) },
     view,
+    () => {
+      if (!motion) return null;
+      const { up } = motion;
+      return (right, down) => {
+        // Screen y points down.
+        const drag = toPhone({ x: right, y: -down, z: 0 });
+        perspective.look(drag.x, -drag.y, up);
+      };
+    },
   );
   const resetIcon = createResetIcon();
-  connectReset(window, resetIcon, { reset: () => simulation.reset(motion?.up) });
+  connectReset(window, resetIcon, {
+    reset() {
+      perspective.reset();
+      simulation.reset(motion?.up);
+    },
+  });
 
   let last = performance.now();
   view.draw(simulation.state(), 0);
@@ -51,14 +67,17 @@ async function start() {
     button.textContent = "Tap to start";
     button.addEventListener("click", () => {
       button.remove();
+      let upBefore: Vec3 | null = null;
       // Both need the tap itself, so neither may wait for the other.
       const following = followMotion((next) => {
         const first = !motion;
         motion = next;
-        simulation.pull(next.pull);
+        simulation.pull(perspective.pull(next.pull, next.up));
         if (first) simulation.reset(next.up);
       }, (rotation) => {
-        if (motion) simulation.turn(scale(rotation, TURN));
+        if (!motion) return;
+        simulation.turn(perspective.turn(scale(rotation, TURN), upBefore ?? motion.up, motion.up));
+        upBefore = motion.up;
       });
       void holdPortrait();
       void following;

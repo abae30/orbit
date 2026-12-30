@@ -24,3 +24,40 @@ p {
   font: 1rem system-ui, sans-serif;
   color: #444;
 }
+
+.reset {
+  position: fixed;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  /* The icon is tiny, but the area that takes a tap is not. */
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #c3c8cc;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.reset svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.reset:hover {
+  color: #8d959b;
+}
+
+.reset:focus-visible {
+  outline: 2px solid #8d959b;
+  outline-offset: -8px;
+  color: #8d959b;
+}

@@ -6,7 +6,7 @@ import { createHandling } from "./handling";
 import { resistRolling } from "./rolling";
 import { createShellContact } from "./shell-contact";
 import { type Progress, createTrackContact } from "./track-contact";
-import { type Quat, type Vec3, length, lerp, slerp, subtract } from "./vector";
+import { IDENTITY, type Quat, type Vec3, length, lerp, rotate, slerp, subtract } from "./vector";
 
 export type { Progress } from "./track-contact";
 export type { Quat, Vec3 } from "./vector";
@@ -16,7 +16,7 @@ export type { Quat, Vec3 } from "./vector";
  * z towards the viewer, with the origin at the centre of the shell when it is not being shaken.
  */
 export interface SimulationState {
-  /** How the shell and track are turned from their opening pose. */
+  /** How the maze ball's own axes, in which the track is described, are turned. */
   orientation: Quat;
   /** Where shaking has shifted the shell's centre to. The origin when at rest. */
   position: Vec3;
@@ -46,6 +46,11 @@ export interface Simulation {
    * runs in fixed increments; a long pause, such as a hidden tab, is discarded.
    */
   advance(elapsed: number): void;
+  /**
+   * Put the maze ball back in its opening pose with the marble still at the
+   * start, forgetting everything that was under way.
+   */
+  reset(): void;
   /** A snapshot of the present moment. */
   state(): SimulationState;
 }
@@ -53,7 +58,7 @@ export interface Simulation {
 export interface SimulationOptions {
   /** Defaults to the first track. */
   track?: Track;
-  /** Where the marble is released. Defaults to the track's start. */
+  /** Where the marble is released, in the maze ball's own axes. Defaults to the track's start. */
   marbleStart?: Vec3;
 }
 
@@ -76,14 +81,40 @@ const ROLLING_DAMPING = 1.5;
 export async function createSimulation(options: SimulationOptions = {}): Promise<Simulation> {
   await RAPIER.init();
 
+  let attempt = begin(options);
+  return {
+    turn: (rotation) => attempt.turn(rotation),
+    shake: (push) => attempt.shake(push),
+    advance: (elapsed) => attempt.advance(elapsed),
+    state: () => attempt.state(),
+    reset() {
+      attempt.end();
+      attempt = begin(options);
+    },
+  };
+}
+
+interface Attempt extends Omit<Simulation, "reset"> {
+  /** Release the engine's memory. Nothing else may be called afterwards. */
+  end(): void;
+}
+
+/**
+ * One go at the track, from its start. Reset throws it away and begins another,
+ * so whatever is created or remembered in here needs no resetting of its own.
+ */
+function begin(options: SimulationOptions): Attempt {
   const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
   world.timestep = STEP;
   world.lengthUnit = LENGTH_UNIT;
   world.integrationParameters.contact_natural_frequency = CONTACT_FREQUENCY;
 
   const track = options.track ?? firstTrack;
-  const start = options.marbleStart ?? track.start;
-  const mazeBall = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
+  const opening = track.opening ?? IDENTITY;
+  const start = rotate(opening, options.marbleStart ?? track.start);
+  const mazeBall = world.createRigidBody(
+    RAPIER.RigidBodyDesc.kinematicPositionBased().setRotation(opening),
+  );
   const marble = world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(start.x, start.y, start.z)
@@ -104,7 +135,7 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
 
   const trackContact = createTrackContact(world, mazeBall, marbleCollider, track);
 
-  const handling = createHandling();
+  const handling = createHandling(opening);
 
   const pose = (): SimulationState => ({
     orientation: { ...mazeBall.rotation() },
@@ -170,6 +201,7 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
         progress: { ...current.progress },
       };
     },
+    end: () => world.free(),
   };
 }
 

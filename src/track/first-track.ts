@@ -1,4 +1,13 @@
-import type { Vec3 } from "../simulation/vector";
+import { SHELL_RADIUS } from "../dimensions";
+import {
+  type Vec3,
+  conjugate,
+  fromRotationVector,
+  multiply,
+  rotate,
+  scale,
+  unit,
+} from "../simulation/vector";
 import { type Section, type Station, type Track, restingOn } from "./index";
 
 /**
@@ -10,6 +19,7 @@ import { type Section, type Station, type Track, restingOn } from "./index";
  * marble can pass around it.
  */
 
+const DEGREE = Math.PI / 180;
 const RAMP_WIDTH = 2.4;
 const RAMP_RIM = 0.6;
 
@@ -28,8 +38,8 @@ function around(options: {
   width: number;
   rim: number;
 }): Station {
-  const angle = (options.angle * Math.PI) / 180;
-  const bank = (options.bank * Math.PI) / 180;
+  const angle = options.angle * DEGREE;
+  const bank = options.bank * DEGREE;
   const outward: Vec3 = { x: Math.sin(angle), y: 0, z: Math.cos(angle) };
   const inward = options.inward ?? 0;
   return {
@@ -48,7 +58,6 @@ function around(options: {
 const ramp = (angle: number, height: number, climb: number, bank: number) =>
   around({ angle, radius: 6.2, height, climb, bank, width: RAMP_WIDTH, rim: RAMP_RIM });
 
-const hollow = ramp(-54, 2.9, 0, 0);
 const rampTop = ramp(-70, 3, 0, 0);
 
 const rampEnd = around({
@@ -63,12 +72,70 @@ const rampEnd = around({
 
 const RAIL = { width: 0.9, rim: 0.08 };
 
-/** A shallow hollow against a curled back wall, where the marble waits. */
-const start: Section = {
-  name: "start",
+/** Degrees around from the front to where the marble waits. */
+const HOLLOW_ANGLE = -44;
+/** Degrees the maze ball's top tips towards the player as play begins. */
+const OPENING_TILT = 25;
+
+/**
+ * Where the marble waits, facing the player in the opening pose. It is banked by
+ * as much as that pose tips it, so it is level there, and low-rimmed, so the
+ * marble shows above its edge.
+ */
+const hollow = around({
+  angle: HOLLOW_ANGLE,
+  radius: 6.2,
+  height: 2.6,
+  climb: 0,
+  bank: OPENING_TILT,
+  width: 2.4,
+  rim: 0.3,
+});
+
+const opening = multiply(
+  fromRotationVector({ x: OPENING_TILT * DEGREE, y: 0, z: 0 }),
+  fromRotationVector({ x: 0, y: -HOLLOW_ANGLE * DEGREE, z: 0 }),
+);
+
+/** A station described as the player first sees it, in screen axes. */
+function seen(station: Station): Station {
+  const own = (v: Vec3) => rotate(conjugate(opening), v);
+  return { ...station, at: own(station.at), heading: own(station.heading), up: own(station.up) };
+}
+
+const LIP_WIDTH = 3.2;
+const lipOut = unit({ x: 0.67, y: 0.3, z: 0.68 });
+
+/**
+ * The scoop's mouth. It lies flush against the shell and thins to an edge, so a
+ * marble loose in the shell can roll straight up onto it.
+ */
+const lip = seen({
+  // Sunk a hair into the shell, or its edge would be a ledge that stops the marble.
+  at: scale(lipOut, SHELL_RADIUS + 0.03),
+  heading: { x: 0.15, y: -1, z: 0.29 },
+  up: scale(lipOut, -1),
+  width: LIP_WIDTH,
+  // Follows the curve of the shell across the mouth.
+  rim: (LIP_WIDTH / 2) ** 2 / (2 * SHELL_RADIUS),
+  thickness: 0.04,
+});
+
+/** Where the tongue has left the shell and its sides have risen to hold the marble. */
+const throat = seen({
+  at: { x: 6.1, y: 1.3, z: 6.9 },
+  heading: { x: -0.72, y: -0.68, z: -0.1 },
+  up: { x: -0.4, y: 0.4, z: -0.82 },
+  width: 2.8,
+  rim: 1,
+});
+
+/** A broad tongue that peels away from the shell and curls down into the hollow. */
+const scoop: Section = {
+  name: "scoop",
   color: "marigold",
   steps: 1,
-  stations: [ramp(-40, 3.9, -1.4, 0), hollow, rampTop],
+  stations: [lip, throat, hollow, rampTop],
 };
 
 const wideRamp: Section = {
@@ -99,5 +166,6 @@ const narrowRail: Section = {
 
 export const firstTrack: Track = {
   start: restingOn(hollow),
-  sections: [start, wideRamp, narrowRail],
+  opening,
+  sections: [scoop, wideRamp, narrowRail],
 };

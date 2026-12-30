@@ -14,6 +14,8 @@ export interface Station {
   width: number;
   /** How far the edges curl up above the middle. */
   rim: number;
+  /** From the running surface to the underside. Defaults to that of ordinary track. */
+  thickness?: number;
 }
 
 /** One slice across a ribbon. */
@@ -102,10 +104,16 @@ function ringBetween(a: Station, b: Station, chord: number, t: number): Ring {
   const up = unit(subtract(facing, scale(heading, dot(facing, heading))));
   const width = a.width + (b.width - a.width) * eased;
   const rim = a.rim + (b.rim - a.rim) * eased;
-  return { at: along(blend), heading, up, right: cross(heading, up), ...profile(width, rim) };
+  const thick = a.thickness ?? THICKNESS;
+  const thickness = thick + ((b.thickness ?? THICKNESS) - thick) * eased;
+  return { at: along(blend), heading, up, right: cross(heading, up), ...profile(width, rim, thickness) };
 }
 
-function profile(width: number, rim: number): Pick<Ring, "surface" | "outline"> {
+function profile(
+  width: number,
+  rim: number,
+  thickness: number,
+): Pick<Ring, "surface" | "outline"> {
   const half = width / 2;
   const top = Array.from({ length: ACROSS }, (_, i): OutlinePoint => {
     const s = (2 * i) / (ACROSS - 1) - 1;
@@ -114,8 +122,8 @@ function profile(width: number, rim: number): Pick<Ring, "surface" | "outline"> 
     return { x: s * half, y: rim * Math.abs(s) ** CURL, normal: { x: -slope / n, y: 1 / n } };
   });
   const under = top.map(({ x, y, normal }) => ({
-    x: x - normal.x * THICKNESS,
-    y: y - normal.y * THICKNESS,
+    x: x - normal.x * thickness,
+    y: y - normal.y * thickness,
     normal: { x: -normal.x, y: -normal.y },
   }));
   /** A half circle around an edge, from the running surface to the underside or back. */
@@ -128,8 +136,8 @@ function profile(width: number, rim: number): Pick<Ring, "surface" | "outline"> 
         y: y * Math.cos(angle) - x * Math.sin(angle),
       };
       return {
-        x: (from.x + to.x + normal.x * THICKNESS) / 2,
-        y: (from.y + to.y + normal.y * THICKNESS) / 2,
+        x: (from.x + to.x + normal.x * thickness) / 2,
+        y: (from.y + to.y + normal.y * thickness) / 2,
         normal,
       };
     });

@@ -88,6 +88,21 @@ export function connectInput(
   });
 }
 
+/** Resets when `icon` is pressed, or R is typed anywhere on `page`. */
+export function connectReset(
+  page: EventTarget,
+  icon: EventTarget,
+  commands: Pick<Simulation, "reset">,
+): void {
+  icon.addEventListener("click", () => commands.reset());
+  page.addEventListener("keydown", (event) => {
+    const { key, repeat, ctrlKey, metaKey, altKey } = event as KeyboardEvent;
+    // With a modifier it belongs to the browser: Cmd+R and Ctrl+R reload.
+    if (key.toLowerCase() !== "r" || repeat || ctrlKey || metaKey || altKey) return;
+    commands.reset();
+  });
+}
+
 interface OneFingerDrag {
   /** Decided where the drag begins, so crossing the edge never changes it. */
   twists: boolean;

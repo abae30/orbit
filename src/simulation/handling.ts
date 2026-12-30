@@ -1,5 +1,4 @@
 import {
-  IDENTITY,
   type Quat,
   type Vec3,
   conjugate,
@@ -34,9 +33,9 @@ const MAX_THROW = Math.E;
  * for with a little weight, and settles there without coasting. A shake throws the
  * hand off centre; the hand comes back, and the maze ball chases it out and home.
  */
-export function createHandling() {
-  let asked: Quat = { ...IDENTITY };
-  let held: Quat = { ...IDENTITY };
+export function createHandling(opening: Quat) {
+  let asked = opening;
+  let held = opening;
   let hand: Vec3 = { x: 0, y: 0, z: 0 };
   let shift: Vec3 = { x: 0, y: 0, z: 0 };
 

@@ -1,5 +1,5 @@
 import { MARBLE_RADIUS } from "../dimensions";
-import { type Vec3, add, dot, length, lerp, scale, subtract } from "../simulation/vector";
+import { type Quat, type Vec3, add, dot, length, lerp, scale, subtract } from "../simulation/vector";
 import { type Ring, type Station, OUTLINE_POINTS, cap, place, sweep, turned, wall } from "./ribbon";
 
 export type { Station } from "./ribbon";
@@ -20,8 +20,10 @@ export interface Section {
 }
 
 export interface Track {
-  /** Where the marble's centre rests at the start, with the maze ball in its opening pose. */
+  /** Where the marble's centre rests at the start, in the maze ball's own axes. */
   start: Vec3;
+  /** How the maze ball is turned when play begins. Defaults to its own axes lying along the screen's. */
+  opening?: Quat;
   /** In playing order. Steps are numbered from 1 through the whole list. */
   sections: readonly Section[];
 }

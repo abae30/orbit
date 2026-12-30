@@ -1,5 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
-import { SHELL_RADIUS } from "../dimensions";
+import { MARBLE_RADIUS, SHELL_RADIUS } from "../dimensions";
 import { type Vec3, conjugate, fromUpTo, length, multiply, rotate } from "./vector";
 
 /**
@@ -24,13 +24,13 @@ export function createShellContact(world: RAPIER.World, mazeBall: RAPIER.RigidBo
   );
 
   return {
-    /** Call before every physics step with where the marble will be after it. */
-    follow(marble: Vec3) {
-      const centre = mazeBall.translation();
+    /** Call before every physics step with where the marble and shell will be after it. */
+    follow(marble: Vec3, centre: Vec3) {
       const offset = { x: marble.x - centre.x, y: marble.y - centre.y, z: marble.z - centre.z };
       const distance = length(offset);
-      // In the very middle no point is nearest, and the wall is far away anyway.
-      if (distance < 1e-3) return;
+      // Well inside, the wall is out of reach wherever it was last put. Leaving it
+      // alone there lets a marble resting on the track fall asleep.
+      if (distance < SHELL_RADIUS - 3 * MARBLE_RADIUS) return;
 
       const inward = { x: -offset.x / distance, y: -offset.y / distance, z: -offset.z / distance };
       const toLocal = conjugate(mazeBall.rotation());

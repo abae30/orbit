@@ -1,10 +1,11 @@
 import { connectInput } from "./input";
 import { createView } from "./rendering";
 import { createSimulation } from "./simulation";
+import { firstTrack } from "./track/first-track";
 
 async function start() {
-  const view = createView();
-  const simulation = await createSimulation();
+  const view = createView(firstTrack);
+  const simulation = await createSimulation({ track: firstTrack });
   connectInput(view.canvas, simulation, view.shellRadius);
 
   let last = performance.now();

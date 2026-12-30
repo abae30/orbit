@@ -15,6 +15,8 @@ import {
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { MARBLE_RADIUS, SHELL_RADIUS } from "../dimensions";
 import type { SimulationState } from "../simulation";
+import type { Track } from "../track";
+import { createTrackPieces } from "./track";
 
 const FIELD_OF_VIEW = 25;
 /** Share of the window's shorter side that the shell fills. */
@@ -29,7 +31,7 @@ export interface View {
 }
 
 /** Throws when the browser cannot provide WebGL. */
-export function createView(): View {
+export function createView(track: Track): View {
   const renderer = new WebGLRenderer({ antialias: true });
   const canvas = renderer.domElement;
 
@@ -44,7 +46,7 @@ export function createView(): View {
 
   // Everything that turns with the maze ball. Lights stay fixed to the room.
   const mazeBall = new Group();
-  mazeBall.add(createShell());
+  mazeBall.add(createShell(), ...createTrackPieces(track));
   scene.add(mazeBall);
 
   const marble = new Mesh(
@@ -80,6 +82,7 @@ export function createView(): View {
     draw(state) {
       fit();
       mazeBall.quaternion.copy(state.orientation);
+      mazeBall.position.copy(state.position);
       marble.position.copy(state.marble.position);
       marble.quaternion.copy(state.marble.orientation);
       renderer.render(scene, camera);

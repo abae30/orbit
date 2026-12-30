@@ -40,6 +40,11 @@ interface OutlinePoint extends Point {
 const THICKNESS = 0.3;
 /** Greatest distance between slices. */
 const SPACING = 0.2;
+/**
+ * Greatest change of direction between slices, in radians. A marble in a hollow
+ * made of coarser facets rocks between them instead of settling.
+ */
+const BEND = 0.05;
 /** Points across the running surface, and around each rounded edge. */
 const ACROSS = 17;
 const AROUND = 5;
@@ -56,12 +61,24 @@ export function sweep(stations: readonly Station[]): Ring[] {
     const a = stations[i]!;
     const b = stations[i + 1]!;
     const chord = length(subtract(b.at, a.at));
-    const count = Math.ceil((chord * 1.1) / SPACING);
+    const count = sliceCount(a, b, chord);
     // The next stretch starts with this one's last slice.
     const last = i + 2 === stations.length ? count : count - 1;
     for (let j = 0; j <= last; j++) rings.push(ringBetween(a, b, chord, j / count));
   }
   return rings;
+}
+
+function sliceCount(a: Station, b: Station, chord: number): number {
+  const samples = Math.ceil(chord / SPACING) * 4;
+  let sharpest = 0;
+  let before = ringBetween(a, b, chord, 0);
+  for (let i = 1; i <= samples; i++) {
+    const ring = ringBetween(a, b, chord, i / samples);
+    sharpest = Math.max(sharpest, length(subtract(ring.heading, before.heading)));
+    before = ring;
+  }
+  return Math.ceil(Math.max((chord * 1.1) / SPACING, (sharpest * samples) / BEND));
 }
 
 function ringBetween(a: Station, b: Station, chord: number, t: number): Ring {

@@ -21,6 +21,8 @@ function around(options: {
   height: number;
   /** Rise per centimetre travelled. */
   climb: number;
+  /** Centimetres closer to the axis per centimetre travelled. Defaults to none. */
+  inward?: number;
   /** Degrees the surface leans in towards the axis. */
   bank: number;
   width: number;
@@ -29,9 +31,14 @@ function around(options: {
   const angle = (options.angle * Math.PI) / 180;
   const bank = (options.bank * Math.PI) / 180;
   const outward: Vec3 = { x: Math.sin(angle), y: 0, z: Math.cos(angle) };
+  const inward = options.inward ?? 0;
   return {
     at: { x: outward.x * options.radius, y: options.height, z: outward.z * options.radius },
-    heading: { x: -outward.z, y: options.climb, z: outward.x },
+    heading: {
+      x: -outward.z - outward.x * inward,
+      y: options.climb,
+      z: outward.x - outward.z * inward,
+    },
     up: { x: -outward.x * Math.sin(bank), y: Math.cos(bank), z: -outward.z * Math.sin(bank) },
     width: options.width,
     rim: options.rim,
@@ -54,7 +61,7 @@ const rampEnd = around({
   rim: 0.35,
 });
 
-const RAIL = { width: 0.9, rim: 0.14 };
+const RAIL = { width: 0.9, rim: 0.08 };
 
 /** A shallow hollow against a curled back wall, where the marble waits. */
 const start: Section = {
@@ -84,9 +91,9 @@ const narrowRail: Section = {
   steps: 2,
   stations: [
     rampEnd,
-    around({ angle: -290, radius: 6.1, height: 1.7, climb: -0.06, bank: 0, ...RAIL }),
-    around({ angle: -325, radius: 5.4, height: 1.45, climb: -0.06, bank: 0, ...RAIL }),
-    around({ angle: -365, radius: 5.4, height: 1.2, climb: -0.06, bank: 0, ...RAIL }),
+    around({ angle: -300, radius: 5.95, height: 1.7, climb: -0.06, inward: 0.12, bank: 0, ...RAIL }),
+    around({ angle: -332, radius: 5.5, height: 1.5, climb: -0.06, inward: 0.12, bank: 0, ...RAIL }),
+    around({ angle: -365, radius: 5.2, height: 1.3, climb: -0.06, bank: 0, ...RAIL }),
   ],
 };
 

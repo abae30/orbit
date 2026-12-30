@@ -1,4 +1,5 @@
 import type { Quat, Vec3 } from "../simulation";
+import type { Push } from "./guide";
 import { conjugate, fromRotationVector, length, multiply, rotate, scale, toRotationVector } from "../simulation/vector";
 
 /** What a way of playing is told each time the phone is found to have moved. */
@@ -25,12 +26,16 @@ interface Feel {
   moved(reading: Reading): Vec3;
   /** The turn for time going by, however still the phone is. */
   passed?(seconds: number): Vec3;
+  /** Where the phone's tilt sends the marble. */
+  pushes?(): Push;
 }
 
 export interface Version {
   name: string;
   /** What to expect, for the player who compares them. */
   hint: string;
+  /** Whether the player steers the marble, and the maze ball turns by itself. */
+  guided?: boolean;
   /** Starts it afresh, level as the phone is held now. */
   begin(): Feel;
 }
@@ -50,6 +55,9 @@ function quickened(speed: number): number {
 
 /** For steering: radians of tilt that do nothing, turning speed for each one beyond, and the top speed. */
 const STEER = { rest: 4 * DEGREE, gain: 3.5, most: 150 * DEGREE };
+
+/** For steering the marble: radians of tilt that do nothing, and that push it fully. */
+const PUSH = { rest: 3 * DEGREE, full: 20 * DEGREE };
 
 /** Ways to play that the owner is choosing between, from number 6 on. All but one will go. */
 export const FIRST_VERSION = 6;
@@ -125,10 +133,7 @@ export const VERSIONS: readonly Version[] = [
       let lean = STILL;
       return {
         moved({ pose, level }) {
-          const now = tilt(pose);
-          const at = tilt(level.pose);
-          const over = now.back - at.back;
-          lean = { x: Math.atan2(Math.sin(over), Math.cos(over)), y: 0, z: now.side - at.side };
+          lean = tiltSince(level.pose, pose);
           return STILL;
         },
         passed(seconds) {
@@ -140,12 +145,41 @@ export const VERSIONS: readonly Version[] = [
       };
     },
   },
+  {
+    name: "Steer the marble",
+    hint: "Tilt, or drag a thumb, to say where the marble goes. The ball turns itself to take it there.",
+    guided: true,
+    begin() {
+      let lean = STILL;
+      return {
+        moved({ pose, level }) {
+          lean = tiltSince(level.pose, pose);
+          return STILL;
+        },
+        pushes() {
+          const far = length(lean);
+          if (far <= PUSH.rest) return { right: 0, near: 0 };
+          const strength = Math.min(1, (far - PUSH.rest) / (PUSH.full - PUSH.rest)) / far;
+          // Its right side up, things roll left. Its top up, they roll towards the player.
+          return { right: -lean.z * strength, near: lean.x * strength };
+        },
+      };
+    },
+  },
 ];
 
 /** How far the phone is tipped up from lying flat, and how far its right side is up, in radians. */
 function tilt(pose: Quat) {
   const up = rotate(conjugate(pose), { x: 0, y: 0, z: 1 });
   return { back: Math.atan2(up.y, up.z), side: Math.asin(Math.min(1, Math.max(-1, up.x))) };
+}
+
+/** How much further it is tipped up, about x, and has its right side up, about z, than at first. */
+function tiltSince(first: Quat, pose: Quat): Vec3 {
+  const now = tilt(pose);
+  const at = tilt(first);
+  const back = now.back - at.back;
+  return { x: Math.atan2(Math.sin(back), Math.cos(back)), y: 0, z: now.side - at.side };
 }
 
 /** Tells which way whoever holds the phone faces. */
@@ -205,6 +239,8 @@ export function createHands(version: Version = VERSIONS[0]!) {
     pass(seconds: number): Vec3 {
       return paused || !level ? STILL : (feel.passed?.(Math.min(LONGEST, seconds)) ?? STILL);
     },
+    /** Where the phone's tilt sends the marble, in a version where the player steers that. */
+    pushes: (): Push => (paused ? null : feel.pushes?.()) ?? { right: 0, near: 0 },
     level: begin,
     /** Leave out however the phone is moved until the next reading, and go on from there. */
     pause() {

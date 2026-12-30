@@ -476,7 +476,7 @@ export function turnedSolid(at: Vec3, axis: Vec3, profile: readonly (readonly [n
       if (i === 0) continue;
       const a = i * sides + j;
       const b = i * sides + ((j + 1) % sides);
-      indices.push(a - sides, a, b - sides, b - sides, a, b);
+      indices.push(a - sides, b - sides, a, b - sides, b, a);
     }
   });
   return {

@@ -5,11 +5,15 @@ import { lightBetween } from "./bounce";
 import { createPlastic, createSurroundings } from "./plastic";
 import { type Layers, type SeeThrough, createNearestOnly, createSeeThrough } from "./see-through";
 
-const COLORS: Record<Piece["color"], number> = {
+export const COLORS: Record<Piece["color"], number> = {
   coral: 0xee6651,
   teal: 0x12948f,
   marigold: 0xf2a117,
   "off-white": 0xf1ebdf,
+  yellow: 0xf6b93a,
+  orange: 0xf4511f,
+  lime: 0xa9d52a,
+  purple: 0x3f2391,
   steel: 0xb9b8b5,
 };
 const INK = { pale: new Color(0xfbf6ea), dark: new Color(0x2a4a50) };
@@ -37,7 +41,7 @@ export function createTrackModel(track: Track): TrackModel {
     surroundings,
     built.pieces.map((piece, i) => ({
       color: colors[i]!,
-      number: piece.number && { ...piece.number, ink: piece.color === "off-white" ? INK.dark : INK.pale },
+      number: piece.number && { ...piece.number, ink: ["off-white", "yellow", "lime"].includes(piece.color) ? INK.dark : INK.pale },
       ...extent(piece.strip, 4, 1),
       seams: piece.seams,
       metal: piece.color === "steel",

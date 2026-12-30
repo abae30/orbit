@@ -16,7 +16,8 @@ import { createMarble } from "./marble";
 import { LEVELS, createAdjuster } from "./quality";
 import { OUTER_RADIUS, createShell } from "./shell";
 import { createKeyLight, photographStudio } from "./studio";
-import { createTrackModel } from "./track";
+import { createRing } from "./ring";
+import { COLORS, createTrackModel } from "./track";
 import { createFraming } from "./framing";
 import { createZoom } from "./zoom";
 
@@ -71,9 +72,10 @@ export function createView(track: Track, options: ViewOptions = {}): View {
 
   // Everything that turns with the maze ball. Lights stay fixed to the room.
   const mazeBall = new Group();
-  let shell = createShell(studio);
+  let shell = createShell(studio, !!track.ring);
   const trackModel = createTrackModel(track);
   mazeBall.add(shell, trackModel.group);
+  if (track.ring) mazeBall.add(createRing(new Color(COLORS[track.ring])));
   scene.add(mazeBall);
 
   const marble = createMarble();
@@ -126,7 +128,7 @@ export function createView(track: Track, options: ViewOptions = {}): View {
     studio = photographStudio(renderer);
     scene.environment = studio;
     mazeBall.remove(shell);
-    shell = createShell(studio);
+    shell = createShell(studio, !!track.ring);
     mazeBall.add(shell);
     drawn = "";
     framesSinceReflected = Infinity;

@@ -7,21 +7,24 @@ import { type View, createView } from "./rendering";
 import { createResetIcon } from "./reset-icon";
 import { type Progress, type Quat, type Vec3, createSimulation } from "./simulation";
 import { fromRotationVector, rotate } from "./simulation/vector";
-import { firstTrack } from "./track/first-track";
+import { BALLS } from "./track/balls";
 
 const asked = new URLSearchParams(location.search);
 /** Quality adjusts itself unless the address asks for one level, as with ?quality=0 for the best. */
 const LEVEL = asked.has("quality") ? Math.round(Number(asked.get("quality"))) || 0 : undefined;
 
 async function start() {
-  const view = createView(firstTrack, { level: LEVEL });
-  const simulation = await createSimulation({ track: firstTrack });
+  // The address says which ball, as in #3.
+  const chosen = Math.min(BALLS.length, Math.max(1, Math.round(Number(location.hash.slice(1))) || 1));
+  const track = BALLS[chosen - 1]!.ball;
+  const view = createView(track, { level: LEVEL });
+  const simulation = await createSimulation({ track });
   const handheld = mayHaveMotion();
 
   /** Whether the phone's motion is what turns the maze ball. */
   let moving = false;
   const hands = createHands();
-  const toLevel = createLeveller(firstTrack);
+  const toLevel = createLeveller(track);
   /** From the page's axes to the phone's, which differ once the browser turns the page. */
   const page = (): Quat =>
     fromRotationVector({ x: 0, y: 0, z: moving ? (-(screen.orientation?.angle ?? 0) * Math.PI) / 180 : 0 });
@@ -55,6 +58,7 @@ async function start() {
   document.body.append(resetIcon);
   let last = performance.now();
   if (handheld) document.body.append(createStartButton());
+  document.body.append(createBallTabs(chosen));
   // To see the confetti without finishing, add ?confetti to the address.
   if (asked.has("confetti")) setTimeout(view.celebrate, 1000);
   const report = asked.has("debug") ? createReport(view) : null;
@@ -92,6 +96,29 @@ async function start() {
     report?.(elapsed, physics, moving, simulation.state().progress);
     requestAnimationFrame(frame);
   });
+}
+
+/** Tabs to compare the balls. Changing loads the page afresh, so that nothing of the last one stays in memory. */
+function createBallTabs(present: number) {
+  const box = document.createElement("nav");
+  box.className = "balls";
+  const label = document.createElement("div");
+  label.textContent = BALLS[present - 1]!.name;
+  const row = document.createElement("div");
+  BALLS.forEach(({ name }, i) => {
+    const tab = document.createElement("button");
+    tab.textContent = String(i + 1);
+    tab.setAttribute("aria-label", name);
+    tab.setAttribute("aria-pressed", String(i + 1 === present));
+    tab.addEventListener("click", () => {
+      if (i + 1 === present) return;
+      history.replaceState(null, "", `#${i + 1}`);
+      location.reload();
+    });
+    row.append(tab);
+  });
+  box.append(label, row);
+  return box;
 }
 
 /** Figures for tuning on a real phone, shown when the address ends in ?debug. */

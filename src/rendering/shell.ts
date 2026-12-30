@@ -249,8 +249,8 @@ const BACK = /* glsl */ `
   }
 `;
 
-/** The clear sphere. `studio` is what it reflects. */
-export function createShell(studio: CubeTexture): Group {
+/** The clear sphere. `studio` is what it reflects. With `level`, its halves meet around the maze ball's own y axis. */
+export function createShell(studio: CubeTexture, level = false): Group {
   const geometry = shellGeometry();
   const shell = new Group();
 
@@ -288,7 +288,7 @@ export function createShell(studio: CubeTexture): Group {
 
   shell.add(back, front);
   // Off level, so that the join reads as a curve from the front.
-  shell.rotation.set(0.33, 0, -0.2);
+  if (!level) shell.rotation.set(0.33, 0, -0.2);
   return shell;
 }
 

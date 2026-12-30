@@ -27,6 +27,12 @@ export interface Station {
    * underside follows the running surface.
    */
   back?: Edges;
+  /**
+   * Makes it moulded track as on a real maze ball, in place of a curled gutter: a flat floor
+   * `width` across, between thin upright lips of these heights. `rim`, `rims` and `back` then
+   * mean nothing. 0 leaves that side open. Give it to every station of a ribbon.
+   */
+  lips?: Edges;
   /** From the running surface to the underside. Defaults to that of ordinary track. */
   thickness?: number;
 }
@@ -45,6 +51,8 @@ export interface Ring {
   /** The whole closed outline, clockwise seen along `heading`, starting with `surface`. */
   outline: OutlinePoint[];
   thickness: number;
+  /** What it was made from, for a flat floor between lips. */
+  lipped?: { width: number; lips: Edges };
   /** How far a rounded end has turned here: 1 faces along `heading`, -1 against it, 0 squarely outwards. */
   lean: number;
 }
@@ -61,6 +69,9 @@ export interface OutlinePoint extends Point {
 }
 
 export const THICKNESS = 0.3;
+/** How thick an upright lip is, and how round the corner at its foot. */
+export const LIP = 0.15;
+const FILLET = 0.14;
 /** Greatest distance between slices. */
 const SPACING = 0.2;
 /**
@@ -138,12 +149,54 @@ function ringBetween(a: Station, b: Station, chord: number, t: number): Ring {
   const rims = edges(a.rims ?? [a.rim, a.rim], b.rims ?? [b.rim, b.rim]);
   const thick = a.thickness ?? THICKNESS;
   const thickness = thick + ((b.thickness ?? THICKNESS) - thick) * eased;
+  if (a.lips || b.lips) {
+    const lipped = { width, lips: edges(a.lips ?? b.lips!, b.lips ?? a.lips!) };
+    return { at: along(blend), heading, up, right: cross(heading, up), ...lippedProfile(lipped, thickness), thickness, lipped, lean: 0 };
+  }
   const back = a.back ?? b.back;
   const under = back && {
     edges: edges(a.back ?? back, b.back ?? back),
     share: (a.back ? 1 - eased : 0) + (b.back ? eased : 0),
   };
   return { at: along(blend), heading, up, right: cross(heading, up), ...profile(width, rims, thickness, under), thickness, lean: 0 };
+}
+
+/** A flat floor between two upright lips, with as many points as any other slice and in the same order. */
+function lippedProfile({ width, lips }: NonNullable<Ring["lipped"]>, thickness: number): Pick<Ring, "surface" | "outline"> {
+  const half = width / 2;
+  const point = (x: number, y: number, nx: number, ny: number, side: number): OutlinePoint => {
+    const size = Math.hypot(nx, ny);
+    return { x, y, normal: { x: nx / size, y: ny / size }, side };
+  };
+  /** One side from the middle outwards, as if it were the right one. */
+  const oneSide = (lip: number) => {
+    const height = Math.max(lip, 0.05);
+    const round = Math.min(FILLET, height * 0.6);
+    const crest = Math.max(height - LIP / 2, height * 0.7);
+    const foot = half - round;
+    const floor = [0, 1 / 3, 2 / 3, 1].map((share) => point(foot * share, 0, 0, 1, 1));
+    const fillet = [30, 60, 88].map((degrees) => {
+      const a = (degrees * Math.PI) / 180;
+      return point(foot + round * Math.sin(a), round * (1 - Math.cos(a)), -Math.sin(a), Math.cos(a), 1);
+    });
+    const wall = [point(half + 0.002, (round + crest) / 2, -1, 0, 1), point(half + 0.004, crest, -1, 0, 1)];
+    const over = [120, 60, 0].map((degrees, i) => {
+      const a = (degrees * Math.PI) / 180;
+      return point(half + LIP / 2 + (LIP / 2) * Math.cos(a), crest + (height - crest) * Math.sin(a), Math.cos(a), Math.sin(a), [0.6, 0.3, 0][i]!);
+    });
+    const corner = 0.05;
+    const bottom = -thickness + corner;
+    const outside = [point(half + LIP, (crest + bottom) / 2, 1, 0, -0.3), point(half + LIP, bottom, 1, 0, -0.6)];
+    const under = Array.from({ length: (ACROSS + 1) / 2 }, (_, i) => point(((half + LIP - corner) * (8 - i)) / 8, -thickness, 0, -1, -1));
+    return { top: [...floor, ...fillet, ...wall], edge: [...over, ...outside], under };
+  };
+  const mirrored = (points: readonly OutlinePoint[]) =>
+    points.map((p): OutlinePoint => ({ ...p, x: -p.x, normal: { x: -p.normal.x, y: p.normal.y } })).reverse();
+  const [left, right] = [oneSide(lips[0]), oneSide(lips[1])];
+  const surface = [...mirrored(left.top), ...right.top.slice(1)];
+  const outline = [...surface, ...right.edge, ...right.under, ...mirrored(left.under).slice(1), ...mirrored(left.edge)];
+  // On a rail narrower than itself, the marble rides on the tops of the lips.
+  return { surface: [outline.at(-1)!, ...surface.slice(1, -1), right.edge[0]!], outline };
 }
 
 function profile(
@@ -281,6 +334,13 @@ export function between(a: Ring, b: Ring, t: number): Ring {
     outline,
     surface: outline.slice(0, ACROSS),
     thickness: mix(a.thickness, b.thickness),
+    ...(a.lipped &&
+      b.lipped && {
+        lipped: {
+          width: mix(a.lipped.width, b.lipped.width),
+          lips: [mix(a.lipped.lips[0], b.lipped.lips[0]), mix(a.lipped.lips[1], b.lipped.lips[1])] as const,
+        },
+      }),
     lean: 0,
   };
 }
@@ -327,6 +387,11 @@ export function onOutline(outline: readonly OutlinePoint[], index: number): Outl
 
 /** The same slice with its edges cut off, each by some distance. What is left lies as it did. */
 export function narrowed(ring: Ring, by: number): Ring {
+  if (ring.lipped) {
+    const { width, lips } = ring.lipped;
+    const lipped = { width: width - 2 * by, lips: [lips[0] - by, lips[1] - by] as const };
+    return { ...ring, ...lippedProfile(lipped, ring.thickness), lipped };
+  }
   const edge = ring.surface.at(-1)!;
   const share = 1 - by / edge.x;
   const rims = [ring.surface[0]!.y, edge.y].map((rim) => rim * share ** CURL) as [number, number];

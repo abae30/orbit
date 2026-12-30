@@ -14,6 +14,8 @@ import {
   unit,
 } from "../simulation/vector";
 import { type Bowl, type BowlLook, buildBowl } from "./bowl";
+import { type Dish, buildDish } from "./dish";
+import type { Moulding } from "./mouldings";
 import { type Edges, type OutlinePoint, type Ring, type Station, THICKNESS, behind, between, sweep, swollen } from "./ribbon";
 import { type Rods, runningOnRods, twoRods } from "./rods";
 import {
@@ -34,11 +36,13 @@ import {
 } from "./shapes";
 
 export type { Bowl } from "./bowl";
+export type { Dish } from "./dish";
+export type { Moulding } from "./mouldings";
 export type { Edges, Station } from "./ribbon";
 export type { Rods } from "./rods";
 export type { Mesh } from "./shapes";
 
-export type TrackColor = "coral" | "teal" | "marigold" | "off-white";
+export type TrackColor = "coral" | "teal" | "marigold" | "off-white" | "yellow" | "orange" | "lime" | "purple";
 
 /** One stretch of the track. Positions are in centimetres, in the maze ball's own axes. */
 export interface Section {
@@ -76,7 +80,9 @@ export interface Section {
    * What the marble runs on, when that is not a ribbon. Nothing joins on to it, so
    * let its ends reach into its neighbours' plastic. Not for a moving part.
    */
-  form?: Rods | Bowl;
+  form?: Rods | Bowl | Dish;
+  /** Plates, fences, hoops and rivets that belong with it. On a moving part, they move along. */
+  mouldings?: readonly Moulding[];
   /**
    * Ribbons moulded on to it that are no part of the route, such as the hoops of a
    * tunnel. They are solid. Their ends are not rounded, so sink them into something.
@@ -108,6 +114,8 @@ export interface Support {
   sunk?: number;
   /** Whether it stands on the shell, on a moulded foot. */
   stands?: boolean;
+  /** Defaults to off-white. */
+  color?: TrackColor;
 }
 
 export interface Hinge {
@@ -150,6 +158,8 @@ export interface Opening {
 export interface Track extends Opening {
   /** Scoops further on that play begins from again once the marble has been in them, each on the step of that number. */
   later?: readonly (Opening & { step: number })[];
+  /** The color of the solid band around the outside of the shell, where its halves meet, if it has one. It lies level in the maze ball's own axes: around y. */
+  ring?: TrackColor;
   /** In playing order. Steps are numbered from 1 through the whole list. */
   sections: readonly Section[];
 }
@@ -158,7 +168,7 @@ export interface Track extends Opening {
 export interface Piece extends Shape {
   section: string;
   /** What it is, unless it is a length of the track itself. */
-  fitting: "joint" | "support" | "axle" | "trim" | "bar" | null;
+  fitting: "joint" | "support" | "axle" | "trim" | "bar" | "moulding" | null;
   color: TrackColor | "steel";
   step: number;
   /** Which of the track's moving parts it belongs to, if any, as an index. */
@@ -318,10 +328,29 @@ function build(sections: readonly Section[]): BuiltTrack {
         number: section.steps > 0 ? { value: start.step, ...number } : null,
         seams: [false, false],
       });
-    } else if (own.length === 0) continue;
+    } else if (section.form?.kind === "dish") {
+      const { mouldings, number, look } = buildDish(section.stations[0]!, section.form, section.color);
+      bowls.push((marble) => {
+        const spot = look(marble);
+        return spot && { ...spot, step: start.step, travelled: start.travelled + spot.travelled };
+      });
+      mouldings.forEach(({ color, shape }, i) => {
+        fittings.push({ part: null, solid: shape });
+        pieces.push({
+          ...shape,
+          section: section.name,
+          fitting: i === 0 ? null : "moulding",
+          color,
+          step: start.step,
+          part: null,
+          number: i === 0 && section.steps > 0 ? { value: start.step, ...number } : null,
+          seams: [false, false],
+        });
+      });
+    } else if (own.length === 0 && !section.mouldings) continue;
     // The back of a ribbon is drawn along with its front.
     else if (backs.length > 0) pieces.push(...drawnFaces(own, backs));
-    else if (!section.behind) pieces.push(...drawnTrack(own));
+    else if (!section.behind && own.length > 0) pieces.push(...drawnTrack(own));
     for (const { solid, ...piece } of fittingsOf(section, start.step, own, fixed, firstFlap)) {
       pieces.push(...piece.drawn);
       fittings.push({ part: piece.part, solid });
@@ -397,6 +426,7 @@ function linkUp(sections: readonly Section[]) {
     const start = travelled;
     starts.set(section, { step: section.steps === 0 ? step - 1 : step, travelled });
     if (form?.kind === "bowl") travelled += form.length;
+    if (form?.kind === "dish") travelled += 2 * form.radius;
     const slice = (ring: Ring): Slice => {
       const share = Math.floor(((travelled - start) / total) * section.steps);
       const within = section.steps === 0 ? -1 : Math.min(section.steps - 1, share);
@@ -630,17 +660,18 @@ function fittingsOf(section: Section, step: number, own: readonly Link[], fixed:
     const solid = solidRibbon(slices.map(({ ring }) => ring));
     add("trim", section.color, part, solid, [drawnRibbon(slices, { closed: [false, false], coarse: "trim" })]);
   }
-  for (const { stations, grips, sunk = 0, stands } of section.supports ?? []) {
+  for (const { color, shape } of section.mouldings ?? []) add("moulding", color, part, shape, [shape]);
+  for (const { stations, grips, sunk = 0, stands, color = "off-white" } of section.supports ?? []) {
     const slices = spaced(sweep(stations));
     // The marble cannot reach where the foot spreads, so only the drawing has it.
     const drawn = stands ? footed(slices) : slices;
     // What is sunk into the track would press on a marble rolling over it.
     const shown = slices.filter(({ along }) => along >= sunk).map(({ ring }) => ring);
-    add("support", "off-white", null, solidRibbon(shown), [drawnRibbon(drawn, { closed: [sunk === 0, true], coarse: "support" })]);
+    add("support", color, null, solidRibbon(shown), [drawnRibbon(drawn, { closed: [sunk === 0, true], coarse: "support" })]);
     if (!grips || own.length === 0) continue;
     const away = ({ from }: Link) => length(subtract(from.ring.at, grips.at));
     const nearest = own.reduce((best, link) => (away(link) < away(best) ? link : best));
-    addBand("support", "off-white", own, nearest.from.along, CLASP);
+    addBand("support", color, own, nearest.from.along, CLASP);
   }
   const addHinge = ({ at, axis, axle, bars = [] }: Hinge, color: TrackColor, part: number | null) => {
     for (const stations of bars) {

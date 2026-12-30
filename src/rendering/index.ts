@@ -100,6 +100,7 @@ export function createView(track: Track, options: ViewOptions = {}): View {
   let pixelRatio = 0;
   let distance = 0;
   let drawn = "";
+  let prepared = false;
   let framesSinceReflected = Infinity;
   let reflectionIsOld = true;
 
@@ -154,7 +155,9 @@ export function createView(track: Track, options: ViewOptions = {}): View {
   }
 
   function reflect() {
-    marble.reflect(renderer, scene, studio, [shell, floorShadow.object, confetti.object]);
+    trackModel.seeThrough.whileSolid(() =>
+      marble.reflect(renderer, scene, studio, [shell, floorShadow.object, confetti.object]),
+    );
   }
 
   return {
@@ -195,6 +198,12 @@ export function createView(track: Track, options: ViewOptions = {}): View {
       marble.move(state.marble);
       trackModel.shadeNear(state.marble.position);
       mazeBall.updateMatrixWorld();
+      trackModel.seeThrough.update({
+        eye: camera.position,
+        marble: state.marble.position,
+        fallen: state.progress.status === "fallen",
+        elapsed,
+      });
       confetti.follow(state.progress, elapsed, {
         distance,
         tangent: Math.tan((FIELD_OF_VIEW * Math.PI) / 360),
@@ -220,6 +229,10 @@ export function createView(track: Track, options: ViewOptions = {}): View {
         reflect();
         reflectionIsOld = false;
         framesSinceReflected = 0;
+      }
+      if (!prepared) {
+        prepared = true;
+        trackModel.seeThrough.whileOpen(() => renderer.render(scene, camera));
       }
       renderer.render(scene, camera);
     },

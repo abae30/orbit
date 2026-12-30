@@ -7,8 +7,8 @@ import {
   Scene,
   WebGLRenderer,
 } from "three";
-import type { SimulationState } from "../simulation";
-import { conjugate, fromRotationVector, multiply, rotate, subtract } from "../simulation/vector";
+import type { Pose, Quat, SimulationState } from "../simulation";
+import { IDENTITY, conjugate, fromRotationVector, multiply, rotate, subtract } from "../simulation/vector";
 import type { Track } from "../track";
 import { createConfetti } from "./confetti";
 import { createFloorShadow } from "./floor-shadow";
@@ -18,6 +18,7 @@ import { OUTER_RADIUS, createShell } from "./shell";
 import { createKeyLight, photographStudio } from "./studio";
 import { createTrackModel } from "./track";
 import { createFraming } from "./framing";
+import { createHeading } from "./heading";
 import { createZoom } from "./zoom";
 
 const FIELD_OF_VIEW = 25;
@@ -29,10 +30,9 @@ export interface View {
   /**
    * Draw one moment of the simulation, fitted to the canvas's present size on the page.
    * `elapsed` is the seconds since the last call, by which the zoom eases and quality is judged.
-   * `pageAngle` is the degrees by which the page is turned from upright.
-   * `raised` is the radians by which the player looks up at the maze ball from below.
+   * `eye` is how the player's eye is turned: from the page's axes to the scene's.
    */
-  draw(state: SimulationState, elapsed: number, pageAngle?: number, raised?: number): void;
+  draw(state: SimulationState, elapsed: number, eye?: Quat): void;
   /** Ask for a view this many times larger, within its range. */
   zoom(factor: number): void;
   /** The shell's present radius on screen, in CSS pixels. */
@@ -87,7 +87,10 @@ export function createView(track: Track, options: ViewOptions = {}): View {
 
   const zoom = createZoom();
   const framing = createFraming();
+  const studioFaces = createHeading();
   let shift = { x: 0, y: 0 };
+  /** Degrees by which the page is turned from upright, as far as can be told. */
+  let pageAngle = 0;
 
   const adjuster = createAdjuster(LEVELS.length);
   let level = -1;
@@ -156,15 +159,20 @@ export function createView(track: Track, options: ViewOptions = {}): View {
 
   return {
     canvas,
-    draw(state, elapsed, pageAngle = 0, raised = 0) {
+    draw(ownState, elapsed, ownEye = IDENTITY) {
+      const facing = conjugate(fromRotationVector({ x: 0, y: studioFaces(ownEye), z: 0 }));
+      const eye = multiply(facing, ownEye);
+      const state = spun(ownState, facing);
       setLevel(chosenLevel());
       fit();
-      const tipped = fromRotationVector({ x: raised, y: 0, z: 0 });
-      const eye = multiply(tipped, fromRotationVector({ x: 0, y: 0, z: (-pageAngle * Math.PI) / 180 }));
       camera.quaternion.copy(eye);
       camera.position.copy(rotate(eye, { x: 0, y: 0, z: distance }));
       // It falls down the window, wherever that looks from.
-      confetti.object.quaternion.copy(tipped);
+      const up = rotate(conjugate(eye), { x: 0, y: 1, z: 0 });
+      if (Math.hypot(up.x, up.y) > 0.2) pageAngle = (Math.atan2(-up.x, up.y) * 180) / Math.PI;
+      confetti.object.quaternion.copy(
+        multiply(eye, fromRotationVector({ x: 0, y: 0, z: (pageAngle * Math.PI) / 180 })),
+      );
       zoom.ease(elapsed);
       if (camera.zoom !== zoom.size()) {
         camera.zoom = zoom.size();
@@ -222,5 +230,18 @@ export function createView(track: Track, options: ViewOptions = {}): View {
     celebrate: () => confetti.celebrate(camera.aspect),
     clearConfetti: confetti.clear,
     quality: () => `quality ${level} of 0-${LEVELS.length - 1}, ${+pixelRatio.toFixed(2)} pixels per point`,
+  };
+}
+
+/** The same moment, with everything turned together about the room's middle. */
+function spun(state: SimulationState, by: Quat): SimulationState {
+  const pose = <T extends Pose>(it: T): T => ({
+    ...it,
+    position: rotate(by, it.position),
+    orientation: multiply(by, it.orientation),
+  });
+  return {
+    ...pose(state),
+    marble: { ...pose(state.marble), velocity: rotate(by, state.marble.velocity) },
   };
 }

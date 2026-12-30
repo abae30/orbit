@@ -47,6 +47,8 @@ export function createHandling(opening: Quat) {
       const angle = length(lead);
       if (angle > MAX_LEAD) asked = normalize(multiply(scaled(lead, MAX_LEAD / angle), held));
     },
+    /** The pose the hand is at already, which the maze ball is still catching up with. */
+    asked: (): Quat => asked,
     /** Jolt the maze ball by a vector in screen axes: the shift it will peak at. */
     shake(push: Vec3) {
       // Chasing a hand that returns at the same rate peaks at 1/e of the throw.

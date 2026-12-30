@@ -52,6 +52,8 @@ export interface Simulation {
    * the axis (right-hand rule) and its length the angle in radians.
    */
   turn(rotation: Vec3): void;
+  /** How the maze ball will be turned once it has caught up with every turn so far. */
+  asked(): Quat;
   /**
    * Jolt the maze ball from centre, after which it springs back by itself. The
    * vector is the shift it peaks at, in centimetres and screen axes, up to a
@@ -109,6 +111,7 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
   let attempt = begin(options);
   return {
     turn: (rotation) => attempt.turn(rotation),
+    asked: () => attempt.asked(),
     shake: (push) => attempt.shake(push),
     advance: (elapsed) => attempt.advance(elapsed),
     state: () => attempt.state(),
@@ -216,6 +219,7 @@ function begin(options: SimulationOptions): Attempt {
 
   return {
     turn: handling.turn,
+    asked: handling.asked,
     shake: handling.shake,
     advance(elapsed) {
       if (elapsed > LONGEST_FRAME) return;

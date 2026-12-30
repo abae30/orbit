@@ -1,22 +1,12 @@
 import { connectInput, connectReset } from "./input";
-import { createHands, followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
+import { VERSIONS, type Version, createHands, followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
 import { type View, createView } from "./rendering";
 import { createResetIcon } from "./reset-icon";
-import { type Progress, type Vec3, createSimulation } from "./simulation";
-import { fromRotationVector, rotate, scale } from "./simulation/vector";
+import { type Progress, type Quat, type Vec3, createSimulation } from "./simulation";
+import { IDENTITY, conjugate, fromRotationVector, multiply, rotate } from "./simulation/vector";
 import { firstTrack } from "./track/first-track";
 
-/**
- * How far the maze ball turns for each turn of the phone.
- * Try others by adding, say, ?turn=1.5 to the address.
- */
 const asked = new URLSearchParams(location.search);
-const TURN = Number(asked.get("turn") ?? 1);
-/**
- * How much the player's eye goes up and down with the phone. At 1 it is as if the maze
- * ball were held in the same hand, and raising the phone looks up at it. Try ?follow=0.5.
- */
-const FOLLOW = Number(asked.get("follow") ?? 1);
 /** Quality adjusts itself unless the address asks for one level, as with ?quality=0 for the best. */
 const LEVEL = asked.has("quality") ? Math.round(Number(asked.get("quality"))) || 0 : undefined;
 
@@ -27,20 +17,20 @@ async function start() {
 
   /** Whether the phone's motion is what turns the maze ball. */
   let moving = false;
-  const hands = createHands();
-  /**
-   * Degrees by which the page is turned from upright in the room, so that the
-   * picture can be turned back and down is always towards the floor.
-   */
-  const pageAngle = () =>
-    moving ? (screen.orientation?.angle ?? 0) - (hands.lean() * 180) / Math.PI : 0;
-  const raised = () => (moving ? FOLLOW * hands.raised() : 0);
+  let version = VERSIONS[Number(location.hash.slice(1)) - 1] ?? VERSIONS[0]!;
+  const hands = createHands(version);
+  const touches = new Set<number>();
   /** From the page's axes to the scene's. */
-  const toScene = (v: Vec3) =>
-    rotate(
-      fromRotationVector({ x: raised(), y: 0, z: 0 }),
-      rotate(fromRotationVector({ x: 0, y: 0, z: (-pageAngle() * Math.PI) / 180 }), v),
-    );
+  const eye = (): Quat => {
+    if (!moving) return IDENTITY;
+    const page = fromRotationVector({ x: 0, y: 0, z: (-(screen.orientation?.angle ?? 0) * Math.PI) / 180 });
+    const seen = multiply(hands.eye(), page);
+    if (version.ball !== "room") return seen;
+    // The maze ball takes a moment to catch up with the hand. Were the eye ahead of it,
+    // it would swim about on the screen whenever the phone moves.
+    return multiply(multiply(simulation.state().orientation, conjugate(simulation.asked())), seen);
+  };
+  const toScene = (v: Vec3) => rotate(eye(), v);
 
   connectInput(
     view.canvas,
@@ -48,13 +38,17 @@ async function start() {
     view,
   );
   const resetIcon = createResetIcon();
-  connectReset(window, resetIcon, {
-    reset() {
-      hands.level();
-      simulation.reset();
-      view.clearConfetti();
-    },
-  });
+  function reset() {
+    hands.level();
+    simulation.reset();
+    view.clearConfetti();
+  }
+  connectReset(window, resetIcon, { reset });
+
+  view.canvas.addEventListener("pointerdown", ({ pointerId }) => touches.add(pointerId));
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
+    view.canvas.addEventListener(type, ({ pointerId }) => touches.delete(pointerId));
+  }
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) hands.pause();
@@ -68,7 +62,16 @@ async function start() {
   view.canvas.style.visibility = "";
   document.body.append(resetIcon);
   let last = performance.now();
-  if (handheld) document.body.append(createStartButton());
+  if (handheld) {
+    document.body.append(createStartButton());
+    document.body.append(
+      createVersionTabs(version, (next) => {
+        version = next;
+        hands.use(next);
+        reset();
+      }),
+    );
+  }
   // To see the confetti without finishing, add ?confetti to the address.
   if (asked.has("confetti")) setTimeout(view.celebrate, 1000);
   const report = asked.has("debug") ? createReport(view) : null;
@@ -82,14 +85,14 @@ async function start() {
       // Both need the tap itself, so neither may wait for the other.
       const following = followMotion(
         (jolt) => {
-          const { x, y, z } = hands.toScene(jolt);
+          const { x, y, z } = rotate(hands.eye(), jolt);
           simulation.pull({ x, y: y - 981, z });
         },
         (pose) => {
           // Some phones go on sending readings to a page that is out of sight.
           if (document.hidden) return;
           moving = true;
-          simulation.turn(scale(hands.turn(pose), TURN));
+          simulation.turn(hands.turn(pose, touches.size > 0));
         },
       );
       void holdPortrait();
@@ -104,10 +107,39 @@ async function start() {
     const began = performance.now();
     simulation.advance(elapsed);
     const physics = performance.now() - began;
-    view.draw(simulation.state(), elapsed, pageAngle(), raised());
+    view.draw(simulation.state(), elapsed, eye());
     report?.(elapsed, physics, moving, simulation.state().progress);
     requestAnimationFrame(frame);
   });
+}
+
+/** Tabs to compare the ways to play. The address keeps the present one, as in #3. */
+function createVersionTabs(present: Version, choose: (version: Version) => void) {
+  const box = document.createElement("nav");
+  box.className = "versions";
+  const label = document.createElement("div");
+  const row = document.createElement("div");
+  const tabs = VERSIONS.map((version, i) => {
+    const tab = document.createElement("button");
+    tab.textContent = String(i + 1);
+    tab.setAttribute("aria-label", `Version ${i + 1}: ${version.name}`);
+    tab.addEventListener("click", () => {
+      history.replaceState(null, "", `#${i + 1}`);
+      show(version);
+      choose(version);
+    });
+    return tab;
+  });
+  function show(version: Version) {
+    const name = document.createElement("strong");
+    name.textContent = version.name;
+    label.replaceChildren(name, document.createElement("br"), version.hint);
+    tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(VERSIONS[i] === version)));
+  }
+  show(present);
+  row.append(...tabs);
+  box.append(label, row);
+  return box;
 }
 
 /** Figures for tuning on a real phone, shown when the address ends in ?debug. */

@@ -72,13 +72,48 @@ p {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 0 0 max(12vh, env(safe-area-inset-bottom));
+  padding: 0 0 max(150px, 18vh);
   border: 0;
   background: none;
   font: 1rem system-ui, sans-serif;
   color: #6b7278;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+.versions {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  font: 13px/1.35 system-ui, sans-serif;
+  text-align: center;
+  color: #6b7278;
+  pointer-events: none;
+}
+
+.versions > div:first-child {
+  max-width: 270px;
+}
+
+.versions button {
+  width: 44px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: 600 16px system-ui, sans-serif;
+  color: #8d959b;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.versions button[aria-pressed="true"] {
+  background: #eef0f1;
+  color: #30363a;
 }
 
 .report {

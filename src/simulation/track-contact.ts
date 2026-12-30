@@ -40,6 +40,15 @@ export function createTrackContact(
         built.solid.indices,
         RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES,
       )
+        // The hand moves the maze ball, so its exact mass means nothing. Left to
+        // itself, the engine works it out from the whole mesh every time the shell's
+        // wall moves; with none at all, a resting marble never quite goes to sleep.
+        .setMassProperties(
+          100,
+          { x: 0, y: 0, z: 0 },
+          { x: 2000, y: 2000, z: 2000 },
+          { x: 0, y: 0, z: 0, w: 1 },
+        )
         .setFriction(0.3)
         .setRestitution(0.4),
       mazeBall,

@@ -65,15 +65,5 @@ export function createMovingParts(
         orientation: multiply(toLocal, body.rotation()),
       }));
     },
-    /** Puts every part back in its starting pose, still, wherever the maze ball is now. */
-    returnToStart() {
-      const { position, orientation } = placed();
-      for (const body of bodies) {
-        body.setTranslation(position, true);
-        body.setRotation(orientation, true);
-        body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-        body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-      }
-    },
   };
 }

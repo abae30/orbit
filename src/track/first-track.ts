@@ -15,8 +15,8 @@ import { type Section, type Station, type Track, restingOn } from "./index";
 /**
  * The layout: a wide ribbon sweeps down around the back of the shell, narrows,
  * and curls through the front. It drops over a gap to a second, lower ribbon, whose
- * middle is a seesaw, and that curls in towards an open middle, kept clear of
- * everything within about 3 cm of the vertical axis for the central spiral.
+ * middle is a seesaw, and that curls in to the central spiral: a coil that tightens
+ * as it sinks around an open middle, and ends in a cup beneath it all.
  *
  * Keep every ribbon's edges at least 1.2 cm from the shell, so that a loose
  * marble can pass around it. Only the scoop's mouth meets the shell. The scoop
@@ -220,6 +220,9 @@ const seesaw: Section = {
 /** Edges low enough that a marble which flies off the seesaw before it tips goes over them. */
 const SHALLOW = 0.3;
 
+const SPIRAL_TOP = { angle: -200, radius: 4.1, height: -1.3 };
+const spiralTop = around({ ...SPIRAL_TOP, climb: -0.08, inward: 0.15, bank: 5, ...CHANNEL });
+
 /** Takes the marble from the tipped seesaw in to the edge of the open middle. */
 const wayIn: Section = {
   name: "way in",
@@ -234,12 +237,69 @@ const wayIn: Section = {
       rim: SHALLOW,
     },
     around({ angle: -160, radius: 4.8, height: -1, climb: -0.08, inward: 0.35, bank: 5, ...CHANNEL, rim: SHALLOW }),
-    around({ angle: -200, radius: 4.1, height: -1.3, climb: -0.08, inward: 0.15, bank: 5, ...CHANNEL }),
+    spiralTop,
   ],
+};
+
+/** How far around the spiral goes, in radians: a turn and a half. */
+const COILED = 3 * Math.PI;
+/** Its radius at the bottom, which leaves the middle open. */
+const TIGHTEST = 2.2;
+/** How far it sinks per radian. A whole turn leaves room for a marble between the coils. */
+const SINK = 0.36;
+
+/** A place on the spiral, by the share of it that lies behind. */
+function coil(share: number): Station {
+  const left = 1 - share;
+  const radius = TIGHTEST + (SPIRAL_TOP.radius - TIGHTEST) * left ** 3;
+  return around({
+    angle: SPIRAL_TOP.angle - (share * COILED) / DEGREE,
+    radius,
+    height: SPIRAL_TOP.height - SINK * share * COILED,
+    climb: -SINK / radius,
+    inward: (3 * (SPIRAL_TOP.radius - TIGHTEST) * left ** 2) / COILED / radius,
+    bank: 5,
+    width: 1.7 - 0.2 * share,
+    // Enough to steer against, but a marble left to run away goes over the edge.
+    rim: 0.14 + 0.31 * left ** 6,
+  });
+}
+
+const spiralEnd = coil(1);
+
+/** Tightens and steepens as it goes, so the tilt that carries the marble must keep coming around. */
+const spiral: Section = {
+  name: "spiral",
+  color: "teal",
+  steps: 4,
+  stations: [spiralTop, ...Array.from({ length: 11 }, (_, i) => coil((i + 1) / 12)), spiralEnd],
+};
+
+/** A place in the cup, by distance onwards from the spiral's end and below it. */
+function inCup(onwards: number, drop: number, slope: number, width: number, rim: number): Station {
+  const ahead = unit({ ...spiralEnd.heading, y: 0 });
+  const pitch = slope * DEGREE;
+  return {
+    at: add(spiralEnd.at, { ...scale(ahead, onwards), y: -drop }),
+    heading: { ...scale(ahead, Math.cos(pitch)), y: Math.sin(pitch) },
+    up: { ...scale(ahead, -Math.sin(pitch)), y: Math.cos(pitch) },
+    width,
+    rim,
+  };
+}
+
+/** The ribbon's end dips, broadens and curls up, which is all that holds the marble there. */
+const finishCup: Section = {
+  name: "finish cup",
+  color: "marigold",
+  steps: 1,
+  finish: true,
+  // Its edges swell and taper once each: more stations would make them ripple.
+  stations: [spiralEnd, inCup(2.2, 0.95, 0, 2.3, 0.95), inCup(4, -0.25, 75, 1.6, 0.6)],
 };
 
 export const firstTrack: Track = {
   start: restingOn(hollow),
   opening,
-  sections: [scoop, wideRamp, narrowRail, landing, seesaw, wayIn],
+  sections: [scoop, wideRamp, narrowRail, landing, seesaw, wayIn, spiral, finishCup],
 };

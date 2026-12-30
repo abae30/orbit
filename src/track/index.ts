@@ -35,6 +35,8 @@ export interface Section {
    * pose it starts in. Leave room for it to swing: it passes through fixed track.
    */
   hinge?: Hinge;
+  /** Marks the cup that ends the track. The marble finishes by settling in it. */
+  finish?: boolean;
 }
 
 export interface Hinge {
@@ -72,6 +74,8 @@ export interface Piece extends Mesh {
 /** A spot on the running surface, below a marble. */
 export interface Spot {
   step: number;
+  /** Whether it is in the finish cup. */
+  finish: boolean;
   /** Centimetres travelled along the running surface from the first section's start. */
   travelled: number;
   /** Space between the marble and the surface: near zero when touching. */
@@ -305,6 +309,7 @@ function findBelow(links: readonly Link[], marble: Vec3): Spot | null {
     if (best && best.gap <= gap) continue;
     best = {
       step: from.step,
+      finish: from.section.finish ?? false,
       travelled: from.travelled + (to.travelled - from.travelled) * t,
       gap,
       at,

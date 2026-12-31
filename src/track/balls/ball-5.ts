@@ -1,435 +1,331 @@
-import { type Vec3, add, cross, dot, fromRotationVector, length, scale, subtract, unit } from "../../simulation/vector";
-import { type Edges, type Section, type Station, type Track, type TrackColor, restingOn } from "../index";
-import { type Flat, type Moulding, type Plane, arc, circle, fence, plate, rivet, tube } from "../mouldings";
+import { type Vec3, add, conjugate, cross, dot, fromRotationVector, length, rotate, scale, subtract, unit } from "../../simulation/vector";
+import type { Section, Station, Track, TrackColor } from "../index";
+import { home } from "../moulded";
+import { type Flat, type Moulding, type Plane, arc, circle, plate, rivet, slot, tube } from "../mouldings";
+import { type Ring, sweep } from "../ribbon";
 
-export const name = "The outer rail";
+export const name = "The roller coaster";
 
 /**
- * Three loops that all begin at the start block in front: around the plate's rim and up on its
- * side; over the top by the tall strap and around the shell on the thin rail; and by the cup and
- * the chain of discs down the rainbow to the finish in its middle.
+ * One long line at every height: up from the start in front, right beneath the bottom, up the
+ * right side, over the top, down and across a gap into a loop, around the front on a rail, and
+ * through a dish and a corkscrew to two rods at the back.
  *
- * Angles around the ball are in degrees, seen from above: 0 is to the right, 90 at the back,
- * 180 to the left, and -90 or 270 in front. Heights are above the plate.
+ * `on` gives places near the shell by degrees up from the middle and degrees around it, as seen
+ * from above: 0 is to the right, 90 at the back, 180 to the left and 270 in front.
  */
 const DEGREE = Math.PI / 180;
 const UP: Vec3 = { x: 0, y: 1, z: 0 };
 const vec = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
-const outwards = (angle: number) => vec(Math.cos(angle * DEGREE), 0, -Math.sin(angle * DEGREE));
-/** The way that angles go down: clockwise from above. */
-const clockwise = (angle: number) => vec(Math.sin(angle * DEGREE), 0, Math.cos(angle * DEGREE));
-const around = (radius: number, angle: number, y: number): Vec3 => ({ ...scale(outwards(angle), radius), y });
-const mix = (...parts: [Vec3, number][]) => unit(parts.reduce((sum, [v, by]) => add(sum, scale(v, by)), vec(0, 0, 0)));
 
-const track = (at: Vec3, heading: Vec3, { up = UP, width = 1.4, lips = [0.35, 0.35] as Edges } = {}): Station => ({
-  at,
-  heading: unit(heading),
-  up: unit(up),
-  width,
-  rim: 0,
-  lips,
-});
+type Shape = Partial<Pick<Station, "width" | "lips" | "thickness">>;
+/** A place that the line passes through. Its heading follows from its neighbours', unless given. */
+interface Knot extends Shape {
+  at: Vec3;
+  up: Vec3;
+  heading?: Vec3;
+}
 
-/** Lets the floor roll over evenly from station to station. */
-const smooth = (stations: readonly Station[]): Station[] =>
-  stations.map((station, i) => {
-    const [before, after] = [stations[i - 1], stations[i + 1]];
-    if (!before || !after) return station;
-    const apart = length(subtract(station.at, before.at)) + length(subtract(after.at, station.at));
-    return { ...station, rolling: scale(subtract(after.up, before.up), 1 / apart) };
+/** From the middle of the shell to the floors that face it. A loose marble still passes behind them. */
+const INSIDE = 8.45;
+const on = (lat: number, lon: number, shape: Shape & { radius?: number } = {}): Knot => {
+  const { radius = INSIDE, ...rest } = shape;
+  const out = vec(Math.cos(lat * DEGREE) * Math.cos(lon * DEGREE), Math.sin(lat * DEGREE), -Math.cos(lat * DEGREE) * Math.sin(lon * DEGREE));
+  return { at: scale(out, radius), up: scale(out, -1), ...rest };
+};
+const at = (x: number, y: number, z: number, up: Vec3 = UP, shape: Shape & { heading?: Vec3 } = {}): Knot => ({ at: vec(x, y, z), up: unit(up), ...shape });
+
+const LANE: Shape = { width: 1.35, lips: [0.4, 0.4] };
+type Made = Omit<Section, "stations"> & { stations: Station[] };
+interface Part extends Omit<Section, "stations"> {
+  knots: Knot[];
+  /** Of all its knots that say nothing else. */
+  shape?: Shape;
+  /** It does not carry on from the part before. */
+  apart?: boolean;
+}
+
+/** The whole line through the knots, as one smooth curve from part to part. */
+function course(first: Station, parts: readonly Part[]): Made[] {
+  const all: { knot: Knot; part: number }[] = [{ knot: first, part: -1 }];
+  parts.forEach(({ knots, shape }, part) => knots.forEach((knot) => all.push({ knot: { ...LANE, ...shape, ...knot }, part })));
+  const starts = (i: number) => i === 0 || (all[i]!.part !== all[i - 1]!.part && parts[all[i]!.part]!.apart);
+  const stations = all.map(({ knot }, i): Station => {
+    const before = starts(i) ? undefined : all[i - 1]?.knot;
+    const after = i + 1 < all.length && !starts(i + 1) ? all[i + 1]!.knot : undefined;
+    const way = (a: Knot, b: Knot) => subtract(b.at, a.at);
+    let heading = knot.heading;
+    let rolling: Vec3 | undefined;
+    if (before && after) {
+      const [a, b] = [way(before, knot), way(knot, after)];
+      const [la, lb] = [length(a), length(b)];
+      heading ??= unit(add(scale(a, lb / la), scale(b, la / lb)));
+      rolling = scale(subtract(after.up, before.up), 1 / (la + lb));
+    }
+    heading ??= unit(after ? way(knot, after) : way(before!, knot));
+    return { rim: 0, width: 1.35, lips: [0.4, 0.4], ...knot, heading, ...(rolling && { rolling }) };
   });
-
-/** A block standing on end: an outline seen from above, x to the right and y to the back, from its top down. */
-const level = (y: number): Plane => ({ at: vec(0, y, 0), heading: vec(0, 0, -1), up: UP });
-const box = (x: number, from: number, to: number, wide: number): Flat[] => [
-  [x - wide / 2, from],
-  [x + wide / 2, from],
-  [x + wide / 2, to],
-  [x - wide / 2, to],
-];
-
-/** Two riveted lugs beside a lane, as where parts of different colors are fastened together. */
-function fastened(station: Station, color: TrackColor): Moulding[] {
-  const up = unit(subtract(station.up, scale(station.heading, dot(station.up, station.heading))));
-  const right = cross(station.heading, up);
-  return [-1, 1].flatMap((side) => {
-    const at = add(station.at, add(scale(right, side * (station.width / 2 + 0.42)), scale(up, 0.05)));
-    const plane: Plane = { at, heading: station.heading, up };
-    return [plate(plane, color, circle(0, 0, 0.36), [], 0.3), rivet(at, up, 0.21)];
+  return parts.map(({ knots: _k, shape: _s, apart, ...part }, p) => {
+    const from = all.findIndex((it) => it.part === p);
+    if (from < 0) return { ...part, stations: [] };
+    const to = all.length - 1 - [...all].reverse().findIndex((it) => it.part === p);
+    return { ...part, stations: stations.slice(apart ? from : from - 1, to + 1) };
   });
 }
 
-/** Closes a lane off across its end, standing a little beyond the station. */
-function stop(station: Station, color: TrackColor, height: number, beyond = 0.05): Moulding {
-  const half = station.width / 2 + 0.08;
-  return fence({ ...station, at: add(station.at, scale(station.heading, beyond)) }, color, [[-half, 0], [half, 0]], height, 0.16);
+/** Turns inside a circle, as in a loop. Angles from the bottom, going forwards and up. */
+function coil(bottom: Vec3, forwards: Vec3, drift: Vec3, radius: number, from: number, to: number, count: number, drifted = (degrees: number) => degrees / 360): Knot[] {
+  return Array.from({ length: count + 1 }, (_, i): Knot => {
+    const degrees = from + ((to - from) * i) / count;
+    const a = degrees * DEGREE;
+    const out = add(scale(forwards, Math.sin(a)), scale(UP, -Math.cos(a)));
+    return { at: add(add(bottom, scale(UP, radius)), add(scale(out, radius), scale(drift, drifted(degrees)))), up: scale(out, -1) };
+  });
 }
 
-const FLOOR = 0.04;
-const PLATE = 8.7;
-const RIM = 7.5;
+const start = home({ color: "yellow", out: vec(0, -0.35, 1), down: vec(0, -1, 0), leaves: "left", level: 70 });
 
-// ---- The first loop: along the rim, on its side over the right, and back across the middle.
+const HIGH: Shape = { lips: [0.6, 0.6] };
+/** Narrower than the marble, which rides on its two lips, hardly higher than on a floor. */
+const RAIL: Shape = { width: 0.5, lips: [0.15, 0.15] };
+const FORTH = unit(vec(-0.5, 0, -1));
+const LEFT = vec(FORTH.z, 0, -FORTH.x);
+const LOOP = { bottom: vec(-1.75, 2.1, -2.35), radius: 2.3, drift: 2.4 };
+/** The loop has moved aside before it comes down past its own beginning. */
+const eased = (degrees: number) => {
+  const share = Math.min(1, degrees / 290);
+  return share * share * (3 - 2 * share);
+};
+const COILS = { bottom: vec(3.55, -4.9, -1), radius: 1.75, turns: 2, pitch: 2.3 };
+const DISH = { at: vec(4.8, -1.0, 4.4), radius: 1.5, out: unit(vec(-0.2, 0, -1)) };
 
-const NOTCH = { y: 0.35, z: 7.8, width: 1.15, lips: [0.5, 0.5] as Edges };
-const notch = (x: number, z = NOTCH.z) => track(vec(x, NOTCH.y, z), vec(0, 0, -1), NOTCH);
+/** The top strap keeps this far to the right of the middle. */
+const STRAP = 2.4;
+const over = (z: number): Knot => {
+  const spot = vec(STRAP, Math.sqrt(INSIDE ** 2 - STRAP ** 2 - z ** 2), z);
+  return { at: spot, up: scale(spot, -1 / INSIDE) };
+};
+const railed = (lon: number, y: number, radius: number, shape: Shape = RAIL): Knot =>
+  at(radius * Math.cos(lon * DEGREE), y, -radius * Math.sin(lon * DEGREE), UP, shape);
 
-const rim = (angle: number, extra: Parameters<typeof track>[2] = {}) => track(around(RIM, angle, FLOOR), clockwise(angle), extra);
-const rimLane: Section = {
-  name: "rim lane",
-  color: "yellow",
-  steps: 4,
-  stations: [
-    notch(-1.75),
-    notch(-1.75, 6.9),
-    track(vec(-3.5, FLOOR, 5.45), vec(-1, 0, -0.35)),
-    rim(210),
-    rim(180),
-    rim(150),
-    rim(122),
-  ],
-};
-/** The lane stands up until its floor is a wall. */
-const onEdge: Section = {
-  name: "lane on its side",
-  color: "lime",
-  steps: 3,
-  stations: smooth([
-    rimLane.stations.at(-1)!,
-    track(around(7.85, 98, 0.5), clockwise(98), { up: mix([UP, 1], [outwards(98), -0.9]) }),
-    track(around(8.1, 76, 0.95), clockwise(76), { up: scale(outwards(76), -1) }),
-    track(around(8.1, 52, 0.95), clockwise(52), { up: scale(outwards(52), -1) }),
-    track(around(7.85, 30, 0.5), clockwise(30), { up: mix([UP, 1], [outwards(30), -0.9]) }),
-    rim(8),
-  ]),
-  mouldings: fastened(rim(120), "lime"),
-};
-const crossing: Section = {
-  name: "lane across the middle",
-  color: "yellow",
-  steps: 2,
-  stations: [
-    onEdge.stations.at(-1)!,
-    track(vec(5.5, FLOOR, 0.6), vec(-1, 0, 0.05)),
-    track(vec(1.8, FLOOR, 0.6), vec(-1, 0, 0)),
-    track(vec(-1.9, FLOOR, 0.6), vec(-1, 0, 0)),
-  ],
-};
-const DISH = vec(0.2, 0.06, 3.3);
-const curl: Section = {
-  name: "way into the dish",
-  color: "lime",
-  steps: 1,
-  stations: [
-    crossing.stations.at(-1)!,
-    track(vec(-3.25, 0.25, 1.95), vec(0, 0, 1), { lips: [0.35, 0.5] }),
-    track(vec(-1.9, 0.5, 3.3), vec(1, 0, 0), { lips: [0.35, 0.5] }),
-    track(vec(-1.05, 0.5, 3.3), vec(1, 0, 0), { width: 1.2 }),
-  ],
-  mouldings: fastened(track(vec(-1.55, FLOOR, 0.6), vec(-1, 0, 0)), "lime"),
-};
-const prongs: Section = {
-  name: "start 2",
-  color: "purple",
-  steps: 0,
-  stations: [notch(0), notch(0, 6.6), track(vec(0.1, 0.4, 4.5), vec(0.05, 0, -1), { width: 1.15, lips: [0.4, 0.4] })],
-};
-const dish: Section = {
-  name: "dish",
-  color: "purple",
-  steps: 1,
-  stations: [track(DISH, vec(1, 0, -0.1))],
-  form: {
-    kind: "dish",
-    radius: 1.5,
-    wall: 0.5,
-    gaps: [
-      { at: 0, wide: 58 },
-      { at: 90, wide: 58 },
-      { at: 180, wide: 60 },
+const parts: Part[] = [
+  {
+    name: "lift", color: "yellow", steps: 4,
+    knots: [at(-2.8, -4.4, 3.15, vec(0.1, 1, 0)), at(-4.6, -4.15, 2.6, vec(0.2, 1, -0.05)), at(-6.2, -3.8, 1.75, vec(0.5, 1, -0.15)), at(-7.3, -3.45, 0.35, vec(0.85, 0.6, -0.1)), on(-25, 171), on(-32, 165)],
+  },
+  {
+    name: "strap beneath", color: "lime", steps: 6,
+    knots: [on(-43, 164), on(-57, 164), on(-72, 164), on(-87, 164), on(-78, 346), on(-63, 346), on(-48, 346), on(-33, 347)],
+  },
+  {
+    name: "slalom", color: "purple", steps: 3, shape: { width: 2.4, lips: [0.55, 0.55] },
+    knots: [on(-20, 348), on(-6, 350), on(9, 357), on(18, 9, { width: 1.35, lips: [0.6, 0.6] })],
+  },
+  {
+    name: "wavy wall", color: "orange", steps: 3,
+    // It sways from side to side, and the crests of its walls go up and down.
+    knots: [on(22, 17), on(25.5, 25), on(26, 34), on(29.5, 42), on(30.5, 52)].map((knot, i) => ({ ...knot, lips: i % 2 ? [0.6, 1.05] : [1.05, 0.6] })),
+  },
+  { name: "strap over the top", color: "lime", steps: 5, knots: [on(38, 63), ...[-5.0, -3.0, -1.0, 1, 3.0].map(over)] },
+  {
+    name: "dive", color: "yellow", steps: 3, shape: HIGH,
+    knots: [over(4.9), at(2.3, 5.25, 6.1, vec(-0.35, -0.1, -0.9)), at(2.0, 4.0, 5.7, vec(-0.35, 0.65, -0.65)), at(1.4, 3.5, 4.45), at(0.45, 3.45, 2.4)],
+  },
+  {
+    // The jump comes down between high walls on the way into it.
+    name: "loop", color: "orange", steps: 6, apart: true, shape: { lips: [0.5, 0.5] },
+    knots: [
+      at(-0.15, 2.4, 1.2, UP, { width: 1.9, lips: [0.8, 0.8] }), at(-0.8, 2.25, -0.1, UP, { width: 1.6, lips: [0.8, 0.8] }),
+      ...coil(LOOP.bottom, FORTH, scale(LEFT, LOOP.drift), LOOP.radius, 0, 360, 12, eased),
     ],
   },
+  {
+    name: "bank", color: "lime", steps: 3, shape: { lips: [0.4, 0.55] },
+    knots: [at(-4.25, 2.05, -2.5, vec(-0.1, 1, 0)), at(-4.75, 2.35, -3.6, vec(-0.1, 1, 0.05)), at(-5.75, 2.85, -4.25, vec(0, 1, 0.15)), at(-6.75, 3.45, -3.55, vec(0.1, 1, 0.1)), at(-7.1, 3.9, -2.4, vec(0.15, 1, 0))],
+  },
+  {
+    name: "thin rail", color: "purple", steps: 7,
+    knots: [
+      // Its lips sink before it narrows, or the marble would wedge between them.
+      at(-7.15, 4.3, 0, vec(0.08, 1, 0), { width: 1.1, lips: [0.3, 0.35] }), railed(191.5, 4.35, 7.1, { width: 0.85, lips: [0.17, 0.17] }),
+      railed(204, 4.3, 7.1, { width: 0.63, lips: [0.15, 0.15] }), railed(217, 4.1, 7.2), railed(231, 3.8, 7.4), railed(245, 2.9, 7.75), railed(259, 1.8, 8), railed(273, 0.8, 8), railed(286, 0.1, 7.9),
+      railed(297, -0.2, 7.5, { width: 1.1, lips: [0.35, 0.35] }), at(4.3, -0.3, 5.4, UP, { width: 1.15, lips: [0.35, 0.35] }),
+    ],
+  },
+  { name: "dish", color: "purple", steps: 1, knots: [], form: { kind: "dish", radius: DISH.radius, wall: 0.6, gaps: [{ at: 0, wide: 56 }] } },
+  {
+    name: "drop in", color: "yellow", steps: 2, apart: true, shape: { lips: [0.5, 0.5] },
+    knots: [
+      { at: add(DISH.at, add(scale(DISH.out, 1.3), vec(0, -0.03, 0))), up: UP, heading: DISH.out, width: 1.3, lips: [0.35, 0.35] },
+      at(4.3, -1.6, 2.3, vec(0, 1, -0.5)), at(3.9, -3.3, 0.8, vec(0, 0.8, -0.8)),
+    ],
+  },
+  { name: "corkscrew", color: "purple", steps: 8, shape: { width: 1.2, lips: [0.5, 0.5] }, knots: coil(COILS.bottom, vec(0, 0, -1), vec(-COILS.pitch, 0, 0), COILS.radius, 0, 360 * COILS.turns, 24) },
+  {
+    name: "way on to the rods", color: "yellow", steps: 2,
+    knots: [at(-2.05, -5.0, -3.3), at(-1.3, -5.4, -5.35, vec(0, 0.8, 0.5)), on(-41, 88), on(-41, 76, { thickness: 0.36 })],
+  },
+  { name: "twin rods", color: "orange", steps: 2, knots: [], form: { kind: "rods", apart: 0.62, radius: 0.14 }, tucked: true },
+  { name: "finish cup", color: "lime", steps: 1, finish: true, apart: true, knots: [on(-34, 40, { radius: 8.72, width: 1.5, lips: [0.8, 0.8] }), on(-31, 30, { radius: 8.72, width: 1.6, lips: [0.8, 0.8] }), on(-28, 20, { radius: 8.72, width: 1.5, lips: [0.8, 0.8] })] },
+];
+
+const sections: Made[] = [...start.sections.map((it) => ({ ...it, stations: [...it.stations] })), ...course(start.end, parts)];
+const named = (title: string) => sections.find(({ name }) => name === title)!;
+
+named("dish").stations = [{ at: DISH.at, heading: DISH.out, up: UP, width: 1, rim: 0 }];
+
+/** A place by a station: so far on, to the right and above. */
+const by = ({ at, heading, up }: Station, on: number, right: number, above: number): Vec3 =>
+  add(at, add(add(scale(unit(heading), on), scale(cross(unit(heading), unit(up)), right)), scale(unit(up), above)));
+{
+  const [from, to] = [named("way on to the rods").stations.at(-1)!, named("finish cup").stations[0]!];
+  named("twin rods").stations = [
+    { ...from, at: by(from, -0.5, 0, -0.1), rolling: undefined },
+    { ...from, at: by(from, -0.15, 0, 0), rolling: undefined },
+    ...[on(-39.5, 64), on(-37, 52)].map((knot): Station => ({ ...from, rolling: undefined, ...knot, heading: unit(subtract(to.at, from.at)), width: 1 })),
+    // They end above the cup's floor, so that the marble drops off them and does not roll back.
+    { ...to, at: by(to, 0.2, 0, 0.26), rolling: undefined },
+    { ...to, at: by(to, 0.6, 0, -0.1), heading: unit(subtract(scale(to.heading, 0.5), to.up)), up: unit(add(to.up, scale(to.heading, 0.5))), rolling: undefined },
+  ];
+}
+
+// ---- What is moulded on to the line, and what holds it.
+
+/** Slices of a section's ribbon, evenly spaced, from so far after its start to so far before its end. */
+function slices(title: string, every: number, after = every, before = every): Ring[] {
+  const rings = sweep(named(title).stations);
+  const gone: number[] = [0];
+  rings.slice(1).forEach((ring, i) => gone.push(gone[i]! + length(subtract(ring.at, rings[i]!.at))));
+  const long = gone.at(-1)! - after - before;
+  const count = Math.max(1, Math.round(long / every));
+  return Array.from({ length: count + 1 }, (_, i) => rings[gone.findIndex((it) => it >= after + (long * i) / count - 1e-6)]!);
+}
+/** The slice at a share of the way along a section. */
+const partway = (title: string, share: number): Ring => {
+  const rings = slices(title, 0.2, 0, 0);
+  return rings[Math.round(share * (rings.length - 1))]!;
 };
+const spot = ({ at, heading, up, right }: Pick<Ring, "at" | "heading" | "up" | "right">, on: number, across: number, above: number): Vec3 =>
+  add(at, add(add(scale(heading, on), scale(right, across)), scale(up, above)));
+const box = (wide: number, long: number, x = 0, y = 0): Flat[] => [[x - wide / 2, y - long / 2], [x + wide / 2, y - long / 2], [x + wide / 2, y + long / 2], [x - wide / 2, y + long / 2]];
+const LIP = 0.15;
+const halfOf = (ring: Ring) => ring.lipped!.width / 2 + LIP;
 
-// ---- The second loop: up the wall, over the top and around on the rail.
+/** Flat bars across the underside, as stiffen a moulded strap. */
+const ribs = (title: string, color: TrackColor, every: number, deep = 0.09): Moulding[] =>
+  slices(title, every).map((ring) => plate({ at: spot(ring, 0, 0, -0.29 - deep), heading: ring.heading, up: scale(ring.up, -1) }, color, box(2 * halfOf(ring), 0.22), [], deep + 0.03));
 
-const STRAP = -27;
-const [REACH, TOP] = [7.7, 8.5];
-/** The strap goes over the top: so many degrees up from its foot. */
-const over = (degrees: number, extra: Parameters<typeof track>[2] = {}) => {
-  // Narrower high up, to hide less of what is beneath.
-  const [c, s] = [Math.cos(degrees * DEGREE), Math.sin(degrees * DEGREE)];
-  const out = outwards(STRAP);
-  return track(
-    { ...scale(out, REACH * c), y: TOP * s },
-    add(scale(out, -REACH * s), scale(UP, TOP * c)),
-    { up: add(scale(out, -c / REACH), scale(UP, -s / TOP)), width: 1.2, ...extra },
+/** Square teeth along the outside of both lips. */
+const teeth = (title: string, color: TrackColor, every: number, out = 0.16): Moulding[] =>
+  slices(title, every, every / 2, every / 2).flatMap((ring) =>
+    [-1, 1].map((side) => {
+      const lip = Math.max(0.1, ring.lipped!.lips[side < 0 ? 0 : 1]);
+      return plate({ at: spot(ring, 0, side * (halfOf(ring) + out / 2 - 0.02), lip - 0.1), heading: ring.heading, up: ring.up }, color, box(out + 0.04, 0.34), [], lip + 0.1);
+    }),
   );
-};
-/** How the floor curves up into the strap. */
-const FOOT = { from: 5.4, radius: 2.1 };
-const rise = (degrees: number) => {
-  const [c, s] = [Math.cos(degrees * DEGREE), Math.sin(degrees * DEGREE)];
-  const out = outwards(STRAP);
-  return track({ ...scale(out, FOOT.from + FOOT.radius * s), y: FLOOR + FOOT.radius * (1 - c) }, add(scale(out, c), scale(UP, s)), {
-    up: add(scale(out, -s), scale(UP, c)),
+
+/** A pair of riveted lugs beside the line, where one part is fastened to the next. */
+const fastened = (ring: Ring, color: TrackColor): Moulding[] =>
+  [-1, 1].flatMap((side) => {
+    const at = spot(ring, 0, side * (halfOf(ring) + 0.2), -0.02);
+    const outline: Flat[] = [...arc(0, 0, 0.34, side < 0 ? 90 : -90, side < 0 ? 270 : 90, 10), [-side * 0.3, side * 0.34], [-side * 0.3, -side * 0.34]];
+    return [plate({ at, heading: ring.heading, up: ring.up }, color, outline, [], 0.26), rivet(at, ring.up, 0.2)];
   });
+const joint = (title: string, color: TrackColor): Moulding[] => fastened(slices(title, 0.8, 0.75, 0)[0]!, color);
+
+/** A round peg that stands on the floor. */
+const peg = (ring: Ring, across: number, color: TrackColor): Moulding =>
+  plate({ at: spot(ring, 0, across, 0.62), heading: ring.heading, up: ring.up }, color, circle(0, 0, 0.2), [], 0.7);
+
+const hoop = (ring: Ring, color: TrackColor, radius = 1.0, long = 0.6): Moulding =>
+  tube(spot(ring, -long / 2, 0, 0.45), ring.heading, color, radius, radius + 0.17, long, 40);
+
+/** Closes a lane off across its end. */
+const stop = (ring: Ring, color: TrackColor, height: number): Moulding =>
+  plate({ at: spot(ring, 0.05, 0, height), heading: ring.heading, up: ring.up }, color, box(2 * halfOf(ring), 0.2), [], height + 0.3);
+
+/** A square pin from something near the shell out to it. */
+const pin = (from: Vec3, color: TrackColor, wide = 0.7): Moulding => {
+  const out = unit(from);
+  const heading = Math.abs(out.y) > 0.9 ? vec(0, 0, 1) : UP;
+  return plate({ at: scale(out, 9.97), heading, up: out }, color, box(wide, wide * 0.75), [], 9.97 - length(from));
 };
-const strapLane: Section = {
-  name: "lane to the strap",
-  color: "yellow",
-  steps: 1,
-  stations: [
-    track(vec(1.45, FLOOR, 3.2), vec(1, 0, -0.12), { width: 1.3 }),
-    track(vec(3.4, FLOOR, 2.65), vec(1, 0, 0)),
-    track(around(FOOT.from, STRAP, FLOOR), outwards(STRAP)),
+/** The same from the outer edge of a lane that does not lie with its back to the shell. */
+const sidePin = (ring: Ring, color: TrackColor, wide = 0.7): Moulding => {
+  const side = Math.sign(dot(ring.right, ring.at));
+  const from = spot(ring, 0, side * (halfOf(ring) - 0.09), -0.13);
+  const out = unit(from);
+  return plate({ at: scale(out, 9.97), heading: ring.up, up: out }, color, box(wide, 0.3), [], 9.97 - length(from));
+};
+const beneath = (ring: Ring): Vec3 => spot(ring, 0, 0, -0.2);
+
+/** A flat deck that the start is let into, much cut away. */
+const deck: Plane = { at: vec(0, -5.18, 0), heading: vec(0, 0, -1), up: UP };
+const DECK: Flat[] = [...arc(0, 0, 6.85, 222, 322), [4.0, -2.9], [2.6, -2.4], [-2.2, -2.1], [-4.4, -3.2]];
+
+/** An upright pier under the dish, with windows in it. Seen from outside the shell. */
+const pierOut = unit(vec(DISH.at.x, 0, DISH.at.z));
+const pier: Plane = { at: vec(DISH.at.x, DISH.at.y - 0.15, DISH.at.z), heading: UP, up: pierOut };
+const PIER = { wide: 2.3, deep: 1.0, tall: 4.1 };
+
+/** A flat bar across the outsides of the coils, and what stands on it. */
+const spine: Plane = { at: vec(COILS.bottom.x - COILS.pitch, COILS.bottom.y + 2 * COILS.radius + 0.55, COILS.bottom.z), heading: vec(0, 0, -1), up: UP };
+/** Another beneath the loop's two feet. */
+const feet = [partway("loop", 0.2), partway("loop", 1)].map(beneath) as [Vec3, Vec3];
+const across = unit(subtract(feet[1], feet[0]));
+const sleeper: Plane = { at: add(scale(add(feet[0], feet[1]), 0.5), vec(0, -0.06, 0)), heading: vec(across.z, 0, -across.x), up: UP };
+/** Between the two stands a web with round holes. */
+const WEB = { x: -1.2, wide: 1.5 };
+const webFoot = vec(WEB.x, spine.at.y - 0.1, spine.at.z);
+const webHead = vec(sleeper.at.x + 0.9, sleeper.at.y - 0.1, sleeper.at.z + 0.3);
+const webUp = subtract(webHead, webFoot);
+const web: Plane = { at: scale(add(webFoot, webHead), 0.5), heading: webUp, up: vec(0.35, 0, 1) };
+const tall = length(webUp);
+
+const slalom = slices("slalom", 1.85, 2.2, 2.2);
+/** Where the pegs stand, and how far to the right of the middle. */
+export const pegs = slalom.map((ring, i) => ({ at: ring.at, across: i % 2 ? 0.42 : -0.42 }));
+const dressing: Record<string, Moulding[]> = {
+  dish: [
+    plate({ ...pier, at: add(pier.at, scale(pierOut, PIER.deep / 2)) }, "lime",
+      [[-PIER.wide / 2, 0], [PIER.wide / 2, 0], [PIER.wide / 2 - 0.25, -PIER.tall], [-PIER.wide / 2 + 0.25, -PIER.tall]],
+      [circle(0, -0.85, 0.5), [...arc(0, -2.25, 0.55, 0, 180), [-0.55, -3.5], [0.55, -3.5]]], PIER.deep),
   ],
-};
-const FAR = STRAP + 180;
-const RAIL = { radius: 8.8, y: 2.53, width: 0.42, lips: [0.2, 0.2] as Edges };
-const strap: Section = {
-  name: "tall strap",
-  color: "lime",
-  steps: 6,
-  stations: smooth([
-    strapLane.stations.at(-1)!,
-    rise(40),
-    rise(75),
-    over(28),
-    over(45),
-    over(65),
-    over(90),
-    over(115),
-    over(140, { lips: [0.35, 0.5] }),
-    track(around(7.75, FAR - 5, 3.4), mix([UP, -1], [clockwise(FAR), 0.8], [outwards(FAR), 0.5]), {
-      up: mix([outwards(FAR), -1], [UP, 0.45]),
-      lips: [0.35, 0.7],
-    }),
-    track(around(8.6, 128, RAIL.y + 0.12), clockwise(128), { up: mix([UP, 1], [outwards(128), -0.15]), width: 1.15, lips: [0.35, 0.5] }),
-  ]),
-  mouldings: fastened(strapLane.stations.at(-1)!, "lime"),
-};
-const railAt = (angle: number, y = RAIL.y) => track(around(RAIL.radius, angle, y), clockwise(angle), RAIL);
-const CUP = vec(3.6, 1.5, 4.9);
-/** Holds the rail up from the plate's edge. */
-const bracket = (angle: number): Moulding[] => {
-  const top = around(8.57, angle, RAIL.y - 0.24);
-  const plane: Plane = { at: top, heading: outwards(angle), up: UP };
-  return [
-    plate(plane, "yellow", box(0, -0.12, 0.12, 0.55), [], RAIL.y),
-    plate({ ...plane, at: add(top, vec(0, 0.02, 0)) }, "yellow", box(0, -0.14, 0.6, 0.9), [], 0.2),
-  ];
-};
-const rail: Section = {
-  name: "thin rail",
-  color: "purple",
-  steps: 7,
-  stations: [
-    strap.stations.at(-1)!,
-    // Its lips sink before it narrows, or the marble would wedge between them.
-    { ...railAt(116, RAIL.y + 0.12), width: 0.85 },
-    railAt(86),
-    railAt(66),
-    railAt(46),
-    railAt(16),
-    railAt(-8),
-    railAt(-30, 2.4),
-    track(vec(6.85, 2.05, 5.25), vec(-0.85, -0.15, 0.5), { width: 0.8, lips: [0.35, 0.3] }),
-    track(vec(5.5, 1.97, 5.35), vec(-1, 0, -0.18), { width: 1.2 }),
-    track(vec(4.75, 1.95, 5.1), vec(-1, 0, -0.3), { width: 1.2 }),
+  home: [plate(deck, "yellow", DECK, [slot(0, 0, 5.9, 0.6, 231, 252), slot(0, 0, 4.7, 0.6, 226, 246), slot(0, 0, 5.9, 0.6, 288, 312), slot(0, 0, 4.7, 0.6, 292, 316), circle(2.3, -3.5, 0.4)])],
+  lift: [hoop(partway("lift", 0.24), "purple", 1.05), ...teeth("lift", "yellow", 1.5)],
+  "strap beneath": [...joint("strap beneath", "lime"), ...ribs("strap beneath", "lime", 1.35), ...[0.3, 0.75].map((share) => pin(beneath(partway("strap beneath", share)), "lime"))],
+  slalom: [...joint("slalom", "purple"), ...slalom.map((ring, i) => peg(ring, pegs[i]!.across, "lime")),
+    ...slalom.map((ring, i) => rivet(spot(ring, 0, pegs[i]!.across, -0.29), scale(ring.up, -1), 0.2)), ...ribs("slalom", "purple", 1.6), pin(beneath(partway("slalom", 0.52)), "purple", 0.9)],
+  "wavy wall": [...joint("wavy wall", "orange"), ...ribs("wavy wall", "orange", 1.3)],
+  "strap over the top": [...joint("strap over the top", "lime"), ...ribs("strap over the top", "lime", 1.35), ...[0.3, 0.8].map((share) => pin(beneath(partway("strap over the top", share)), "lime"))],
+  dive: [...joint("dive", "yellow"), ...ribs("dive", "yellow", 1.2), hoop(partway("dive", 0.7), "purple", 1.05)],
+  loop: [
+    plate(sleeper, "lime", box(4.2, 0.7), [], 0.24),
+    ...[-1.75, 1.75].map((x) => rivet(add(sleeper.at, add(scale(across, x), vec(0, -0.24, 0))), vec(0, -1, 0), 0.2)),
+    plate(web, "lime", box(WEB.wide, tall), [-1, 0, 1].map((i) => circle(0, (i * tall) / 3.1, 0.36)), 0.3),
+    ...slices("loop", 1.15, 5.4, 1.2).map((ring) => plate({ at: spot(ring, 0, 0, -0.29 - 0.42), heading: ring.heading, up: scale(ring.up, -1) }, "orange", box(0.5, 0.5), [], 0.46)),
   ],
-  mouldings: [...bracket(98), ...bracket(42), ...bracket(-10)],
-};
-
-// ---- The third loop: the cup, the chain of discs, and down the rainbow.
-
-const ramp: Section = {
-  name: "start 3",
-  color: "yellow",
-  steps: 0,
-  stations: [notch(1.75), notch(1.75, 7.15), track(vec(2.75, 1.8, 5.6), vec(0.6, 0.35, -1), { width: 1.15, lips: [0.4, 0.4] })],
-};
-const cup: Section = {
-  name: "cup",
-  color: "purple",
-  steps: 1,
-  stations: [track(CUP, vec(0, 0, -1))],
-  form: {
-    kind: "dish",
-    radius: 1.25,
-    wall: 0.95,
-    gaps: [
-      { at: 0, wide: 66 },
-      { at: 95, wide: 72 },
-      { at: 232, wide: 68 },
-    ],
-  },
-};
-/** The rainbow's middle, seen from above. */
-const EYE = vec(0, 0, -1.4);
-const ARCS = [4.5, 3, 1.5] as const;
-const bow = (radius: number, angle: number, y: number, extra: Parameters<typeof track>[2] = {}, way = 1): Station =>
-  track(add(EYE, around(radius, angle, y)), scale(clockwise(angle), -way), { width: 1.15, ...extra });
-
-/** Round discs in a row, each cut into the next. */
-const DISCS = { apart: 1.12, radius: 0.84, links: 4 };
-const chain: Section = {
-  name: "chain of discs",
-  color: "purple",
-  steps: 2,
-  stations: [
-    { ...track(vec(3.6, CUP.y - 0.02, 3.5), vec(0, 0, -1), { width: 1.15, lips: [0.3, 0.3] }), thickness: 0.22 },
-    ...Array.from({ length: DISCS.links * 8 + 1 }, (_, i) => {
-      const t = i / (DISCS.links * 8);
-      const eased = t * t;
-      const gone = t * DISCS.links * DISCS.apart;
-      const off = Math.abs(((gone + DISCS.apart / 2) % DISCS.apart) - DISCS.apart / 2);
-      const width = 2 * Math.sqrt(DISCS.radius ** 2 - off ** 2);
-      return track(vec(3.6 + 0.9 * eased, CUP.y - 0.02, 3.05 - gone), vec((0.9 * 2 * t) / (DISCS.links * DISCS.apart), 0, -1), { width, lips: [0.28, 0.28] });
-    }),
+  bank: [...joint("bank", "lime"), ...ribs("bank", "lime", 1.3), sidePin(partway("bank", 0.8), "lime")],
+  "thin rail": [...joint("thin rail", "purple"), ...[0.42, 0.66].map((share) => sidePin(partway("thin rail", share), "yellow", 0.6))],
+  "drop in": [...ribs("drop in", "yellow", 1.1)],
+  corkscrew: [
+    ...joint("corkscrew", "purple"),
+    plate(spine, "yellow", box(5.6, 0.7), [box(1.2, 0.26, -1.15), box(1.2, 0.26, 1.15)], 0.26),
+    ...[-1, 0, 1].map((i) => rivet(add(spine.at, vec(i * COILS.pitch, 0, 0)), UP, 0.2)),
   ],
+  "way on to the rods": [...joint("way on to the rods", "yellow"), ...ribs("way on to the rods", "yellow", 1.3)],
+  "finish cup": [stop(partway("finish cup", 1), "lime", 0.9), hoop(partway("finish cup", 0.12), "purple", 0.95, 0.4), pin(beneath(partway("finish cup", 0.5)), "lime")],
 };
-const START = chain.stations.at(-1)!.at;
-const hoop = (on: Station, radius = 0.95): Moulding =>
-  tube(subtract(add(on.at, scale(on.up, 0.42)), scale(on.heading, 0.18)), on.heading, "purple", radius, radius + 0.16, 0.36);
+for (const [title, mouldings] of Object.entries(dressing)) named(title).mouldings = mouldings;
 
-/** An arc turns in at its end and lets the marble drop on to the next one, which starts beneath. */
-const LANDING = -1.25;
-const start = (radius: number, side: number, y: number): Station =>
-  track(vec(side * radius, y, -0.62), vec(0, 0, -1), { width: 1.15, lips: side > 0 ? [0.5, 0.35] : [0.35, 0.5] });
-const turnIn = (x: number, side: number, y: number): Station =>
-  track(vec(side * x, y, LANDING), vec(-side, 0, 0), { width: 1.15, lips: side > 0 ? [0.4, 0.35] : [0.35, 0.4] });
-const outer: Section = {
-  name: "rainbow, outside",
-  color: "orange",
-  steps: 3,
-  stations: [
-    track(vec(START.x, 1.38, START.z + 0.05), vec(0.15, 0, -1), { width: 1.15 }),
-    ...[45, 90, 135, 167].map((angle) => bow(ARCS[0], angle, 1.38 - (0.45 * angle) / 180)),
-    turnIn(3.62, -1, 0.9),
-  ],
-};
-const middle: Section = {
-  name: "rainbow, middle",
-  color: "orange",
-  steps: 2,
-  stations: [
-    start(ARCS[1], -1, 0.3),
-    ...[180, 135, 90, 45, 17].map((angle) => bow(ARCS[1], angle, 0.3 - (0.33 * (180 - angle)) / 180, {}, -1)),
-    turnIn(2.12, 1, -0.05),
-  ],
-};
-const inner: Section = {
-  name: "rainbow, inside",
-  color: "orange",
-  steps: 1,
-  stations: [
-    start(ARCS[2], 1, -0.65),
-    ...[0, 45, 90, 145].map((angle) => bow(ARCS[2], angle, -0.65 - (0.14 * angle) / 180)),
-    turnIn(0.68, -1, -0.8),
-  ],
-};
-const finish: Section = {
-  name: "finish cup",
-  color: "lime",
-  steps: 1,
-  finish: true,
-  stations: [
-    track(vec(-0.74, -1.32, LANDING), vec(1, -0.2, 0), { width: 1.35, lips: [0.5, 0.5] }),
-    track(vec(0, -1.42, LANDING), vec(1, 0, 0), { width: 1.35, lips: [0.5, 0.5] }),
-    track(vec(0.72, -1.34, LANDING), vec(1, 0.2, 0), { width: 1.35, lips: [0.5, 0.5] }),
-  ],
-};
-const reversed = (station: Station): Station => ({ ...station, heading: scale(station.heading, -1) });
-const ends = (section: Section, first: number, last: number): Moulding[] => [
-  ...(first ? [stop(reversed(section.stations[0]!), section.color, first)] : []),
-  ...(last ? [stop(section.stations.at(-1)!, section.color, last)] : []),
-];
-
-/** A thin upright web that holds the arcs together from below, and to the plate. */
-const web = (angle: number): Moulding => {
-  const share = angle / 180;
-  const [a, b, c] = [1.38 - 0.45 * share - 0.27, 0.3 - 0.33 * (1 - share) - 0.27, -0.65 - 0.14 * share - 0.27];
-  const plane: Plane = { at: add(EYE, scale(clockwise(angle), 0.1)), heading: UP, up: clockwise(angle) };
-  // Seen that way, right is towards the outside or the middle.
-  const side = Math.sign(dot(cross(plane.heading, plane.up), outwards(angle)));
-  const outline: Flat[] = [[0.9, c], [2.2, c], [2.32, b], [3.7, b], [3.82, a], [5.1, a], [5.1, a - 0.25], [3.9, b - 0.2], [2.4, c - 0.2], [0.9, c - 0.2]];
-  return plate(plane, "orange", outline.map(([r, y]): Flat => [side * r, y]), [], 0.2);
+/** Play opens with the top of the ball tipped towards the player, so the marble lies a little way up the curve at the mouth. */
+const TIPPED = 18 * DEGREE;
+const opening = fromRotationVector(vec(TIPPED, 0, 0));
+const lying = (): Vec3 => {
+  const hollow = start.hollow;
+  // The middle of that curve, straight above the hollow.
+  const middle = add(hollow.at, scale(unit(hollow.up), 2.6));
+  return add(middle, rotate(conjugate(opening), scale(UP, -2.1)));
 };
 
-// ---- The plate, the start block and what holds them.
-
-/** A half round hole, flat towards the front, for the rainbow. */
-const bay: Flat[] = arc(0, 0, 6.55, 4, 176);
-/** A cut-out shaped like a drop, broad at the back. */
-const tear: Flat[] = [...arc(-5.45, -0.55, 0.85, -20, 200, 14), [-5.95, -1.7], [-5.0, -3.15], [-4.78, -3.2], [-4.62, -3.02], [-4.6, -1.8]];
-/** Beneath the cup, from the lane to the strap out to the edge. */
-const under: Flat[] = [
-  ...arc(3.0, -4.75, 0.6, 90, 180, 4),
-  ...arc(3.2, -6.6, 0.55, 180, 280, 5),
-  ...arc(5.5, -4.7, 0.55, -40, 90, 6),
-];
-/** The slot along the lane across the middle, with its edge cut into teeth. */
-const toothed: Flat[] = [
-  [-0.9, -1.55],
-  ...Array.from({ length: 10 }, (_, i): Flat[] => [[-0.9 + i * 0.4, -1.95], [-0.7 + i * 0.4, -1.95], [-0.62 + i * 0.4, -1.75], [-0.58 + i * 0.4, -1.75]]).flat(),
-  [3.1, -1.95],
-  [3.1, -1.55],
-];
-const ground: Moulding[] = [
-  plate(level(-0.02), "yellow", circle(0, 0, PLATE), [
-    bay,
-    tear,
-    under,
-    toothed,
-    // So that the dish and the prongs show from below.
-    circle(DISH.x, -DISH.z, 1.35),
-    arc(0.05, -5.35, 0.5, 0, 180, 6).concat(arc(0.05, -6.3, 0.5, 180, 360, 6)),
-  ]),
-  ...[-1, 1].map((side) => rivet(vec(3.15 * side, -0.02, 7.6), UP)),
-  ...[38, 142, 205, 335].map((angle) =>
-    plate({ at: around(0, 0, 0.12), heading: outwards(angle), up: UP }, "yellow", box(0, PLATE - 0.12, 9.96, 0.85), [], 0.55),
-  ),
-];
-
-/** Strokes of the numbers on the start block, in a box 0.6 wide and 1 high around the middle. */
-const DIGITS: readonly (readonly (readonly Flat[])[])[] = [
-  [[[-0.14, 0.32], [0.04, 0.48], [0.04, -0.5]]],
-  [[...arc(0, 0.22, 0.27, 165, -20, 8), [-0.28, -0.48]], [[-0.28, -0.48], [0.32, -0.48]]],
-  [arc(-0.02, 0.25, 0.25, 150, -90, 9), arc(-0.02, -0.25, 0.26, 90, -150, 9)],
-];
-const block: Moulding[] = [-1.75, 0, 1.75].flatMap((x, i) => {
-  const color: TrackColor = i === 1 ? "purple" : "yellow";
-  const [left, right] = [x - 0.87, x + 0.87];
-  /** Its front follows the shell. */
-  const front = (at: number): Flat => [at, -Math.sqrt(8.85 ** 2 - at ** 2)];
-  const face = [left, x - 0.4, x, x + 0.4, right].map(front);
-  const top = level(1.05);
-  return [
-    plate(level(0.32), color, [...face, [right, -6.75], [left, -6.75]], [], 1.1),
-    plate(top, color, [...face, [right, -7.87], [left, -7.87]], [], 1.2),
-    ...DIGITS[i]!.map((stroke) =>
-      fence({ ...top, at: vec(x, 1.05, 8.32) }, i === 1 ? "yellow" : "purple", stroke.map(([a, b]): Flat => [a * 0.62, b * 0.62]), 0.05, 0.1),
-    ),
-  ];
-});
-
-rimLane.mouldings = [...ground, ...block, hoop(rim(192), 1.0)];
-outer.mouldings = [web(55), web(125), hoop(outer.stations[2]!), ...fastened(outer.stations[0]!, "orange")];
-middle.mouldings = ends(middle, 0.6, 0);
-inner.mouldings = ends(inner, 0.6, 0);
-finish.mouldings = ends(finish, 0.2, 0.55);
-
-/** Tipped towards the player, so that the marble lies against the back of its notch. */
-const opening = fromRotationVector(vec(28 * DEGREE, 0, 0));
-const waiting = (x: number) => ({ start: restingOn(notch(x, 7.36)), opening });
-
-export const ball: Track = {
-  ...waiting(-1.75),
-  later: [
-    { ...waiting(0), step: 11 },
-    { ...waiting(1.75), step: 26 },
-  ],
-  ring: "purple",
-  sections: [rimLane, onEdge, crossing, curl, prongs, dish, strapLane, strap, rail, ramp, cup, chain, outer, middle, inner, finish],
-};
+export const ball: Track = { start: lying(), opening, ring: "purple", sections };

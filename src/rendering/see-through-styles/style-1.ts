@@ -4,15 +4,20 @@ import type { SeeThroughStyle, SeeThroughUniforms } from "../see-through";
 import { createKeyLight } from "../studio";
 
 /** How much the nearest layer covers what is behind it, close around the marble and right over it. */
-const NEAREST = { around: 0.52, over: 0.26 };
+const NEAREST = { around: 0.52, over: 0.22 };
 /** How much each layer covers besides, the nearest included, so that every one of them counts. */
-const EACH = 0.12;
+const EACH = { around: 0.12, over: 0.06 };
 /** How much of the light from behind takes on the nearest layer's color, around the marble and right over it. */
 const TINT = { around: 0.8, over: 0.35 };
 /** How much darker it is in a thin soft line around the marble. */
-const RIM = 0.5;
+const RIM = 0.42;
 /** In centimetres from the marble's middle, as the player sees it: glassiest up to the first, solid from the second. */
 const AREA = { glass: 0.5, solid: 3.8 };
+/**
+ * How far in front of the marble's middle glass begins and is full, right over the marble. Nearer
+ * than elsewhere, as even the floor under the marble hides it from below. In effect out to `until`.
+ */
+const CLOSE = { from: 0.5, full: 0.8, until: MARBLE_RADIUS * 2.8 };
 /** Below this a spot counts as solid. */
 const LEAST = "0.004";
 
@@ -22,9 +27,11 @@ const GLASS = /* glsl */ `
   vec3 glassy(vec3 spot) {
     vec3 middle = (viewMatrix * vec4(marble, 1.0)).xyz;
     float aside = length(spot * (middle.z / spot.z) - middle);
+    float close = 1.0 - smoothstep(${MARBLE_RADIUS.toFixed(3)}, ${CLOSE.until.toFixed(3)}, aside);
+    vec2 range = mix(inFront.xy, min(inFront.xy, vec2(${CLOSE.from.toFixed(3)}, ${CLOSE.full.toFixed(3)})), close);
     return vec3(
       1.0 - smoothstep(${AREA.glass.toFixed(3)}, ${AREA.solid.toFixed(3)}, aside),
-      smoothstep(inFront.x, inFront.y, spot.z - middle.z),
+      smoothstep(range.x, range.y, spot.z - middle.z),
       aside);
   }
   /** The marble's own round shape, slightly soft, and a line around it. */
@@ -83,7 +90,7 @@ const FRAGMENT = /* glsl */ `
     // Seen through another layer, so a rough idea of the light will do.
     float lit = 0.35 + 0.3 * vOpen + 0.35 * max(0.0, dot(normalize(vNormal_), light));
     // Not by distance to the side: that the nearest layer sees to.
-    gl_FragColor = vec4(vColor_ * lit, 1.0 - ${(1 - EACH).toFixed(3)} * glassy_.y);
+    gl_FragColor = vec4(vColor_ * lit, 1.0 - mix(${(1 - EACH.around).toFixed(3)}, ${(1 - EACH.over).toFixed(3)}, marked(glassy_.z).x) * glassy_.y);
   }
 `;
 

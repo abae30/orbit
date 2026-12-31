@@ -10,19 +10,16 @@ import * as nest from "./ball-8";
 import * as cliffs from "./ball-9";
 import * as fairground from "./ball-10";
 
-/**
- * All the mazes a player can choose from, the easiest first and the hardest last. Players know
- * them by their place in this row; the numbers of the files only say in which order they were made.
- */
+/** All the mazes a player can choose from, in the owner's own order, which is that of their files. */
 export const BALLS: readonly { name: string; ball: Track }[] = [
-  tower,
-  machine,
-  fairground,
-  plates,
-  nest,
-  clockwork,
   original,
+  tower,
+  plates,
+  machine,
   coaster,
+  clockwork,
   gauntlet,
+  nest,
   cliffs,
+  fairground,
 ];

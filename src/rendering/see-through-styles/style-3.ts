@@ -14,23 +14,23 @@ import type { SeeThroughStyle, SeeThroughUniforms } from "../see-through";
 
 /** How much of a face stays once it is thin: of the nearest part, and of each one behind that. */
 const FACE = { nearest: 0.46, further: 0.26 };
-/** And right over the marble, or three layers would drown it. */
-const OVER_MARBLE = { nearest: 0.28, further: 0.1 };
+/** And right over the marble, or three layers would drown it. Its lips stay half as much again. */
+const OVER_MARBLE = { nearest: 0.25, further: 0.07 };
 /** The same for the lips, the narrow sides between two faces. */
 const LIP = { nearest: 0.68, further: 0.4 };
 /** And for the lines. */
 const LINE = { nearest: 0.95, further: 0.5 };
 /** Width of a line in centimetres, and the least in pixels, so that it neither shimmers nor breaks up. */
-const LINE_WIDTH = { own: 0.06, pixels: 2 };
-/** Width of the line around the outside of a part, in centimetres. */
+const LINE_WIDTH = { own: 0.045, pixels: 2 };
+/** Width of the line around the outside of a part, in centimetres, zoomed out. Close up it grows less than the part. */
 const CONTOUR = 0.045;
 /** Width of the outline of the marble itself, again in centimetres and at least so many pixels. */
-const RING_WIDTH = { own: 0.055, pixels: 2 };
+const RING_WIDTH = { own: 0.045, pixels: 2 };
 /**
  * Around the marble as the player sees it, in centimetres from its middle: faces are
  * thin up to the first and solid from the second. It is a long way, so that no ring shows.
  */
-const AREA = { thin: MARBLE_RADIUS * 1.7, solid: MARBLE_RADIUS * 5.2 };
+const AREA = { thin: MARBLE_RADIUS * 1.7, solid: MARBLE_RADIUS * 4.4 };
 /** Below this a spot counts as solid. */
 const LEAST = "0.004";
 
@@ -41,7 +41,7 @@ const THINNESS = /* glsl */ `
     // Where the line of sight through this spot passes the marble.
     float aside = length(spot * (middle.z / spot.z) - middle);
     return (1.0 - smoothstep(${AREA.thin.toFixed(3)}, ${AREA.solid.toFixed(3)}, aside))
-      * smoothstep(inFront.x, inFront.y, spot.z - middle.z);
+      * smoothstep(inFront.x, mix(inFront.x, inFront.y, 0.4), spot.z - middle.z);
   }
 `;
 
@@ -51,6 +51,9 @@ const DEEPER = /* glsl */ `
     return own * mix(vec3(0.3), own / max(max(own.r, own.g), own.b), 0.5) * 0.35;
   }
 `;
+
+/** GLSL for how strongly lines are drawn. Sooner gone than the faces turn solid, or they would leave a gray fringe. */
+const STRENGTH = "smoothstep(0.06, 0.4, thin_)";
 
 const DECLARATIONS = /* glsl */ `
   ${THINNESS}
@@ -121,13 +124,13 @@ const FINISHING = /* glsl */ `
     float outside = fromMarble(-vViewPosition);
     float soft_ = max(fwidth(outside), 1e-4);
     float over = 1.0 - smoothstep(-0.5 * soft_, 0.5 * soft_, outside);
-    stays.x = mix(stays.x, over_, over);
+    stays.xy = mix(stays.xy, vec2(over_, over_ * 1.5), over);
     vec3 deep = deeper(vColor_.rgb);
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, deep, line_ * thin_);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, deep, line_ * ${STRENGTH});
     float stay = mix(mix(stays.x, stays.y, lip_), stays.z, line_);
     #if PASS_ == 2
     // The marble's own outline, as a drawing would show what lies behind. Lines of the part in front cross it.
-    float ring = drawn(outside, soft_, max(${RING_WIDTH.pixels.toFixed(2)}, ${RING_WIDTH.own.toFixed(3)} / soft_)) * (1.0 - line_) * thin_;
+    float ring = drawn(outside, soft_, max(${RING_WIDTH.pixels.toFixed(2)}, ${RING_WIDTH.own.toFixed(3)} / soft_)) * (1.0 - line_) * ${STRENGTH};
     gl_FragColor.rgb = mix(gl_FragColor.rgb, deep * 0.5, ring);
     stay = mix(stay, 0.8, ring);
     #endif
@@ -189,8 +192,9 @@ function createContour(uniforms: SeeThroughUniforms & Record<string, { value: un
       flat varying vec3 vOwn;
       void main() {
         vec4 spot = modelViewMatrix * vec4(position, 1.0);
+        float zoom = projectionMatrix[1][1] * ${Math.tan((12.5 * Math.PI) / 180).toFixed(4)};
         vec2 aside = (normalMatrix * normal).xy;
-        spot.xy += aside / max(length(aside), 0.2) * ${CONTOUR.toFixed(3)};
+        spot.xy += aside / max(length(aside), 0.2) * ${CONTOUR.toFixed(3)} / sqrt(max(zoom, 1.0));
         vSpot = spot.xyz;
         vOwn = texelFetch(finishes, ivec2(0, int(piece + 0.5)), 0).rgb;
         gl_Position = projectionMatrix * spot;
@@ -204,9 +208,9 @@ function createContour(uniforms: SeeThroughUniforms & Record<string, { value: un
       ${THINNESS}
       ${DEEPER}
       void main() {
-        float thin = thinness(vSpot);
-        if (thin <= ${LEAST}) discard;
-        gl_FragColor = vec4(deeper(vOwn), ${LINE.nearest.toFixed(3)} * thin);
+        float thin_ = thinness(vSpot);
+        if (thin_ <= ${LEAST}) discard;
+        gl_FragColor = vec4(deeper(vOwn), ${LINE.nearest.toFixed(3)} * ${STRENGTH});
       }
     `,
     side: BackSide,
@@ -225,7 +229,11 @@ function createFurther(clear: MeshStandardMaterial): MeshStandardMaterial {
     depthWrite: false,
   });
   further.defines = { ...clear.defines, PASS_: 3 };
-  further.onBeforeCompile = clear.onBeforeCompile;
+  further.onBeforeCompile = (shader, renderer) => {
+    clear.onBeforeCompile(shader, renderer);
+    // Soft shadows are most of the work, and no one sees their grain on something so faint.
+    shader.fragmentShader = shader.fragmentShader.replace("uniform int shadowSamples;", "const int shadowSamples = 4;");
+  };
   further.customProgramCacheKey = clear.customProgramCacheKey;
   return further;
 }

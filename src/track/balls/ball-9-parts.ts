@@ -9,7 +9,7 @@ import { by } from "./ball-9-cliffs";
 const DEGREE = Math.PI / 180;
 
 /** How far the rungs stand up out of the floor: the marble takes a push over each. */
-const RUNG = { high: 0.05, radius: 0.2, apart: 0.78 };
+const RUNG = { high: 0.042, radius: 0.2, apart: 0.78 };
 /** Round rungs across a lane, that show on both sides of it like those of a ladder. */
 export function ladderRungs(from: Station, long: number, color: Moulding["color"]): Moulding[] {
   const right = cross(unit(from.heading), unit(from.up));

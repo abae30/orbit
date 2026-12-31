@@ -1,4 +1,4 @@
-import { type Vec3, add, cross, dot, length, scale, subtract, unit } from "../../simulation/vector";
+import { type Vec3, add, cross, dot, fromRotationVector, length, rotate, scale, subtract, unit } from "../../simulation/vector";
 import type { Station } from "../index";
 import { type Flat, type Moulding, type Plane, fence, onPlane, plate } from "../mouldings";
 import { DEGREE, type Extra, type Three, place } from "./ball-3-kit";
@@ -73,6 +73,16 @@ export function slab(it: Cliff, color: Moulding["color"], outline: readonly Flat
 export function by({ at, heading, up }: Station, onwards: number, right: number, above: number): Vec3 {
   const [ahead, top] = [unit(heading), unit(up)];
   return add(at, add(add(scale(ahead, onwards), scale(cross(ahead, top), right)), scale(top, above)));
+}
+/** Around a bend in its own floor, to the left or by a negative angle to the right. */
+export function turned(from: Station, radius: number, degrees: number, extra: Extra = {}): Station[] {
+  const [ahead, up] = [unit(from.heading), unit(from.up)];
+  const inwards = scale(cross(up, ahead), Math.sign(degrees) * radius);
+  const count = Math.max(1, Math.ceil(Math.abs(degrees) / 31));
+  return Array.from({ length: count }, (_, i) => {
+    const turn = fromRotationVector(scale(up, (degrees * DEGREE * (i + 1)) / count));
+    return { ...from, at: subtract(add(from.at, inwards), rotate(turn, inwards)), heading: rotate(turn, ahead), up, ...extra };
+  });
 }
 /** A wall across the end of a lane, `on` centimetres on from a station. */
 export function stop(on: Station, onwards: number, height: number, color: Moulding["color"], thickness = 0.18): Moulding {

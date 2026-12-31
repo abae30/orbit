@@ -317,16 +317,21 @@ const hump: Section = {
   name: "hump",
   color: "orange",
   steps: 2,
-  stations: lane([from(last(offRods.stations)), ...slant(onRight(FAR, 2.55, -3.6), onRight(FAR, 4.35, -0.7), 0.3, 8, { width: 1.3, lips: [0.5, 0.5] }), onRight(FAR - 0.05, 4.45, 0.4, { heading: v(0, -0.6, 0.8), lips: [0.9, 0.6] })], usual),
+  stations: lane([from(last(offRods.stations)), ...slant(onRight(FAR, 2.55, -3.6), onRight(FAR, 4.75, -0.65), 0.3, 8, { width: 1.3, lips: [0.5, 0.5] }), onRight(FAR - 0.05, 4.9, 0.45, { heading: v(0, -0.6, 0.8), lips: [0.9, 0.6] })], usual),
 };
 const beam: Section = {
   name: "beam",
   color: "purple",
   steps: 2,
-  stations: lane([from(last(hump.stations)), onRight(FAR, 3.55, 1, { width: 1.2, lips: [0.4, 0.4] }), onRight(FAR, 2.8, 1.42, { width: 1.1, lips: [0, 0] }), onRight(FAR, 0.9, 2.2, { width: 1.1, lips: [0, 0] }), onRight(FAR, 0, 2.6, { heading: v(0, -0.85, 0.4), lips: [0.5, 0.6] })], usual),
+  stations: lane([from(last(hump.stations)), onRight(FAR, 4, 1.05, { width: 1.2, lips: [0.4, 0.4] }), onRight(FAR, 3.2, 1.42, { width: 1.1, lips: [0, 0] }), onRight(FAR, 0.9, 2.2, { width: 1.1, lips: [0, 0] }), onRight(FAR, 0, 2.6, { heading: v(0, -0.85, 0.4), lips: [0.5, 0.6] })], usual),
 };
-const frontBend = bend(v(FAR, 0.45, 4.45), v(0, 0.4, 1), v(-1, 0, 0), 1.85);
-const corner: Section = { name: "front corner", color: "lime", steps: 2, stations: lane([from(last(beam.stations)), onRight(FAR, -0.75, 3.3, { heading: v(0, 0, 1), lips: [0.5, 0.7] }), ...frontBend, onFront(3.6, 1.55, 6.3, { heading: v(-1, 0.05, 0) })], usual) };
+/** Around the corner it still climbs a little, ever less, on a floor that stands upright. */
+const frontBend = bend(v(FAR, 0, 4.45), v(0, 0, 1), v(-1, 0, 0), 1.85).map((place, i): Place => ({
+  ...place,
+  at: add(place.at, v(0, [0.55, 1.05, 1.4, 1.52][i]!, 0)),
+  heading: add(place.heading!, v(0, [0.6, 0.45, 0.2, 0.04][i]!, 0)),
+}));
+const corner: Section = { name: "front corner", color: "lime", steps: 2, stations: lane([from(last(beam.stations)), onRight(FAR, -0.75, 3.3, { heading: v(0, 0, 1), lips: [0.5, 0.7] }), ...frontBend, onFront(3.6, 1.55, 6.3, { heading: v(-1, 0, 0), lips: [0.6, 0.6], width: 1.6 })], usual) };
 
 // ---- Down the stairs in front ----
 
@@ -336,7 +341,7 @@ const stairs: Section[] = [0, 1, 2].map((i) => ({
   color: i % 2 ? "yellow" : "orange",
   steps: 1,
   stations: lane(
-    [3.7 - i * TREAD.long + TREAD.lap, 3.7 - (i + 1) * TREAD.long].map((x) => onFront(x, 1.55 + 0.05 * i, 6.3 + (i + 1) * TREAD.drop, { heading: v(-1, 0, 0) })),
+    [3.7 - i * TREAD.long + (i ? TREAD.lap : 0), 3.7 - (i + 1) * TREAD.long].map((x) => onFront(x, 1.55 + 0.05 * i, 6.3 + (i + 1) * TREAD.drop, { heading: v(-1, 0, 0) })),
     { width: 1.7, lips: [0.6, 0.6] },
   ),
 }));

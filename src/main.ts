@@ -3,6 +3,7 @@ import { connectInput, connectReset } from "./input";
 import { createHands } from "./input/hands";
 import { createLeveller } from "./input/leveller";
 import { followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
+import { createPreparer } from "./preparing";
 import { type View, createView } from "./rendering";
 import { createResetIcon } from "./reset-icon";
 import { rememberedSettings, styleNamed } from "./settings";
@@ -17,17 +18,19 @@ const LEVEL = asked.has("quality") ? Math.round(Number(asked.get("quality"))) ||
 
 async function start() {
   // The address says which ball, as in #7.
-  const chosen = Math.min(BALLS.length, Math.max(1, Math.round(Number(location.hash.slice(1))) || 1));
-  const track = BALLS[chosen - 1]!.ball;
+  const first = Math.min(BALLS.length, Math.max(1, Math.round(Number(location.hash.slice(1))) || 1)) - 1;
   const settings = rememberedSettings();
-  const view = createView(track, { level: LEVEL, seeThrough: styleNamed(settings.seeThrough) });
-  const simulation = await createSimulation({ track });
+  const preparer = createPreparer();
+  let track = BALLS[first]!.ball;
+  const [prepared, firstSimulation] = await Promise.all([preparer.prepare(first), createSimulation({ track })]);
+  let simulation = firstSimulation;
+  const view = createView(track, { level: LEVEL, seeThrough: styleNamed(settings.seeThrough), prepared });
   const handheld = mayHaveMotion();
 
   /** Whether the phone's motion is what turns the maze ball. */
   let moving = false;
   const hands = createHands(settings.steering);
-  const toLevel = createLeveller(track);
+  let toLevel = createLeveller(track);
   /** From the page's axes to the phone's, which differ once the browser turns the page. */
   const page = (): Quat =>
     fromRotationVector({ x: 0, y: 0, z: moving ? (-(screen.orientation?.angle ?? 0) * Math.PI) / 180 : 0 });
@@ -69,7 +72,7 @@ async function start() {
   // Without a button to start with, play begins with the first drag.
   else view.canvas.addEventListener("pointerdown", () => how.remove(), { once: true });
   document.body.append(
-    createBallPicker(BALLS.map(({ name }) => name), chosen),
+    createBallPicker(BALLS.map(({ name }) => name), first, (ball) => void change(ball)),
     createSettingsPanel(settings, (name) => view.setSeeThrough(styleNamed(name))),
   );
   // To see the confetti without finishing, add ?confetti to the address.
@@ -99,6 +102,31 @@ async function start() {
     return button;
   }
 
+  let wanted = first;
+  /** Puts another ball in place of this one, which stays in play until the other is ready. */
+  async function change(ball: number) {
+    wanted = ball;
+    history.replaceState(null, "", `#${ball + 1}`);
+    const next = BALLS[ball]!.ball;
+    const prepared = await preparer.prepare(ball);
+    // The swap holds everything up for a moment, so let the number light up first.
+    await new Promise((shown) => requestAnimationFrame(() => setTimeout(shown)));
+    // Another may have been chosen meanwhile, or this one again.
+    if (ball !== wanted || next === track) return;
+    const following = await createSimulation({ track: next });
+    if (ball !== wanted || next === track) return following.end();
+    const picture = pictureOf(view, () => view.draw(simulation.state(), 0, page()));
+    simulation.end();
+    [track, simulation, toLevel] = [next, following, createLeveller(next)];
+    hands.level();
+    view.setTrack(track, prepared);
+    view.draw(simulation.state(), 0, page());
+    last = performance.now();
+    picture.fade();
+    void preparer.expectBeside(ball);
+  }
+  void preparer.expectBeside(first);
+
   requestAnimationFrame(function frame(now) {
     const elapsed = Math.max(0, now - last) / 1000;
     last = now;
@@ -110,6 +138,29 @@ async function start() {
     report?.(elapsed, physics, moving, simulation.state().progress);
     requestAnimationFrame(frame);
   });
+}
+
+/** A still of what is on the canvas, laid over it, to fade into whatever is drawn next. */
+function pictureOf({ canvas }: View, draw: () => void) {
+  const still = document.createElement("canvas");
+  still.className = "still";
+  still.width = canvas.width;
+  still.height = canvas.height;
+  // A canvas keeps what was drawn only until the browser has shown it.
+  draw();
+  still.getContext("2d")?.drawImage(canvas, 0, 0);
+  canvas.after(still);
+  return {
+    fade() {
+      // Two frames, for the first may take long to draw.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          still.style.opacity = "0";
+          setTimeout(() => still.remove(), 600);
+        }),
+      );
+    },
+  };
 }
 
 /** Figures for tuning on a real phone, shown when the address ends in ?debug. */

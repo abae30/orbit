@@ -76,6 +76,8 @@ export interface Simulation {
   reset(fromStart?: boolean): void;
   /** A snapshot of the present moment. */
   state(): SimulationState;
+  /** Release the engine's memory. Nothing else may be called afterwards. */
+  end(): void;
 }
 
 export interface SimulationOptions {
@@ -116,6 +118,7 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
     shake: (push) => attempt.shake(push),
     advance: (elapsed) => attempt.advance(elapsed),
     state: () => attempt.state(),
+    end: () => attempt.end(),
     pull(acceleration) {
       const size = length(acceleration);
       pulled = size > MAX_PULL ? scale(acceleration, MAX_PULL / size) : { ...acceleration };
@@ -134,8 +137,6 @@ export async function createSimulation(options: SimulationOptions = {}): Promise
 interface Attempt extends Omit<Simulation, "reset"> {
   /** The furthest scoop that the marble has been in, if it is any but the one where it began or one before. */
   reached(): Opening | null;
-  /** Release the engine's memory. Nothing else may be called afterwards. */
-  end(): void;
 }
 
 /**

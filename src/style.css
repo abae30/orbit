@@ -32,6 +32,11 @@ canvas {
   -webkit-user-select: none;
 }
 
+.still {
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
 p {
   margin: 0;
   height: 100%;

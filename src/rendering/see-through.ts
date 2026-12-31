@@ -1,6 +1,6 @@
 import { type Material, type Mesh, type MeshStandardMaterial, type Object3D, Vector3 } from "three";
 import type { Vec3 } from "../simulation";
-import type { Piece } from "../track";
+import type { PreparedTrack } from "./prepare";
 
 /**
  * How far in front of the marble's middle the track must be to clear at all, and
@@ -62,7 +62,7 @@ export interface SeeThroughStyle {
    * It then draws what is open itself, and `materials` and `reach` count for nothing.
    */
   dress?(
-    track: { meshes: readonly Mesh[]; pieces: readonly Piece[] },
+    track: { meshes: readonly Mesh[]; pieces: PreparedTrack["pieces"] },
     given: { clear: MeshStandardMaterial; uniforms: SeeThroughUniforms & Record<string, { value: unknown }> },
   ): Dressing;
   /** Something that goes with the marble, in the room. It is moved to the marble's middle, and does not show in reflections. */

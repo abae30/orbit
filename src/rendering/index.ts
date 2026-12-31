@@ -18,7 +18,8 @@ import { OUTER_RADIUS, createShell } from "./shell";
 import { createKeyLight, photographStudio } from "./studio";
 import { createRing } from "./ring";
 import type { SeeThroughStyle } from "./see-through";
-import { COLORS, createTrackModel } from "./track";
+import { COLORS, type PreparedTrack } from "./prepare";
+import { createTrackModel } from "./track";
 import { createFraming } from "./framing";
 import { createZoom } from "./zoom";
 
@@ -46,6 +47,8 @@ export interface View {
   clearConfetti(): void;
   /** Show the marble another way where track hides it. */
   setSeeThrough(style: SeeThroughStyle): void;
+  /** Show another maze ball, in its opening view. Draw it right away, or the canvas is blank. */
+  setTrack(track: Track, prepared: PreparedTrack): void;
   /** How much detail is drawn at present, in words, for tuning. */
   quality(): string;
 }
@@ -55,10 +58,12 @@ export interface ViewOptions {
   level?: number | undefined;
   /** How to show the marble where track hides it. */
   seeThrough?: SeeThroughStyle | undefined;
+  /** The track worked out beforehand, or it is done here. */
+  prepared?: PreparedTrack | undefined;
 }
 
 /** Throws when the browser cannot provide WebGL. */
-export function createView(track: Track, options: ViewOptions = {}): View {
+export function createView(firstTrack: Track, options: ViewOptions = {}): View {
   const renderer = new WebGLRenderer({ antialias: true });
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
@@ -77,10 +82,13 @@ export function createView(track: Track, options: ViewOptions = {}): View {
 
   // Everything that turns with the maze ball. Lights stay fixed to the room.
   const mazeBall = new Group();
+  let track = firstTrack;
+  let style = options.seeThrough;
   let shell = createShell(studio, !!track.ring);
-  const trackModel = createTrackModel(track, options.seeThrough);
+  let trackModel = createTrackModel(track, style, options.prepared);
   mazeBall.add(shell, trackModel.group);
-  const ring = track.ring ? createRing(new Color(COLORS[track.ring])) : null;
+  const ringFor = ({ ring }: Track) => (ring ? createRing(new Color(COLORS[ring])) : null);
+  let ring = ringFor(track);
   if (ring) mazeBall.add(ring.object);
   scene.add(mazeBall);
 
@@ -94,8 +102,8 @@ export function createView(track: Track, options: ViewOptions = {}): View {
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 1, 500);
 
-  const zoom = createZoom();
-  const framing = createFraming();
+  let zoom = createZoom();
+  let framing = createFraming();
   let shift = { x: 0, y: 0 };
   /** Degrees by which the page is turned from upright, as far as can be told. */
   let pageAngle = 0;
@@ -108,7 +116,9 @@ export function createView(track: Track, options: ViewOptions = {}): View {
   let pixelRatio = 0;
   let distance = 0;
   let drawn = "";
-  let prepared = false;
+  let compiled = false;
+  /** Releases what the last maze ball was drawn with. */
+  let discard = () => {};
   let framesSinceReflected = Infinity;
   let reflectionIsOld = true;
 
@@ -160,6 +170,12 @@ export function createView(track: Track, options: ViewOptions = {}): View {
     const outline = halfView * FILL * Math.min(1, camera.aspect);
     distance = OUTER_RADIUS / Math.sin(Math.atan(outline));
     camera.updateProjectionMatrix();
+  }
+
+  function setCompanion() {
+    if (companion) scene.remove(companion);
+    companion = trackModel.companion;
+    if (companion) scene.add(companion);
   }
 
   function reflect() {
@@ -237,19 +253,45 @@ export function createView(track: Track, options: ViewOptions = {}): View {
         reflectionIsOld = false;
         framesSinceReflected = 0;
       }
-      if (!prepared) {
-        prepared = true;
+      if (!compiled) {
+        compiled = true;
         trackModel.seeThrough.whileOpen(() => renderer.render(scene, camera));
       }
       renderer.render(scene, camera);
+      discard();
+      discard = () => {};
     },
-    zoom: zoom.by,
-    setSeeThrough(style) {
-      if (companion) scene.remove(companion);
+    zoom: (factor) => zoom.by(factor),
+    setTrack(next, prepared) {
+      const [oldModel, oldRing, discardOlder] = [trackModel, ring, discard];
+      // Only after the next drawing, so that the new one can take over its compiled shaders.
+      discard = () => {
+        discardOlder();
+        oldModel.dispose();
+        oldRing?.dispose();
+      };
+      mazeBall.remove(oldModel.group, shell);
+      if (oldRing) mazeBall.remove(oldRing.object);
+      if (!!track.ring !== !!next.ring) shell = createShell(studio, !!next.ring);
+      track = next;
+      trackModel = createTrackModel(track, style, prepared);
+      trackModel.setShadowSamples(quality.shadowSamples);
+      ring = ringFor(track);
+      mazeBall.add(shell, trackModel.group);
+      if (ring) mazeBall.add(ring.object);
+      setCompanion();
+      zoom = createZoom();
+      framing = createFraming();
+      confetti.clear();
+      compiled = false;
+      drawn = "";
+      framesSinceReflected = Infinity;
+    },
+    setSeeThrough(next) {
+      style = next;
       trackModel.setStyle(style);
-      companion = trackModel.companion;
-      if (companion) scene.add(companion);
-      prepared = false;
+      setCompanion();
+      compiled = false;
       drawn = "";
     },
     shellRadius: () =>

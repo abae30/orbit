@@ -3,31 +3,36 @@ const SHOWN = 5;
 
 /**
  * The name of the ball in play, over a row of numbers that scrolls sideways from the easiest
- * ball to the hardest. Changing loads the page afresh, so that nothing of the last ball stays
- * in memory; the row then stands where it stood.
+ * ball to the hardest. `choose` is told the index of another that is tapped.
  */
-export function createBallPicker(names: readonly string[], present: number): HTMLElement {
+export function createBallPicker(names: readonly string[], first: number, choose: (ball: number) => void): HTMLElement {
   const box = document.createElement("nav");
   box.className = "balls";
   box.setAttribute("aria-label", "Balls, from easiest to hardest");
   const label = document.createElement("div");
-  label.textContent = names[present - 1]!;
 
   const strip = document.createElement("div");
   strip.className = "strip";
-  names.forEach((name, i) => {
+  let present = -1;
+  const tabs = names.map((name, i) => {
     const tab = document.createElement("button");
     tab.type = "button";
     tab.textContent = String(i + 1);
     tab.setAttribute("aria-label", `${i + 1}, ${name}`);
-    tab.setAttribute("aria-pressed", String(i + 1 === present));
     tab.addEventListener("click", () => {
-      if (i + 1 === present) return;
-      history.replaceState({ scrolled: strip.scrollLeft }, "", `#${i + 1}`);
-      location.reload();
+      if (i === present) return;
+      show(i);
+      choose(i);
     });
     strip.append(tab);
+    return tab;
   });
+  function show(ball: number) {
+    present = ball;
+    label.textContent = names[ball]!;
+    tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === ball)));
+  }
+  show(first);
 
   const page = (direction: 1 | -1) => {
     const arrow = document.createElement("button");
@@ -61,12 +66,7 @@ export function createBallPicker(names: readonly string[], present: number): HTM
   box.append(label, row, hint);
 
   requestAnimationFrame(() => {
-    const scrolled = (history.state as { scrolled?: unknown } | null)?.scrolled;
-    const width = strip.scrollWidth / names.length;
-    const middle = (present - 1 - (SHOWN - 1) / 2) * width;
-    const stood = typeof scrolled === "number" ? scrolled : middle;
-    // Never where the ball in play is out of sight.
-    strip.scrollLeft = Math.min((present - 1) * width, Math.max((present - SHOWN) * width, stood));
+    strip.scrollLeft = (first - (SHOWN - 1) / 2) * (strip.scrollWidth / names.length);
     mark();
   });
   return box;

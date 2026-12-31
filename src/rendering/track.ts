@@ -1,22 +1,10 @@
 import { BufferAttribute, BufferGeometry, Color, Group, type Material, Mesh, type Object3D, SRGBColorSpace, type Texture } from "three";
 import type { Pose, Vec3 } from "../simulation";
-import { type Piece, type Track, buildTrack } from "../track";
-import { lightBetween } from "./bounce";
+import type { Track } from "../track";
 import { createPlastic, createSurroundings } from "./plastic";
+import { COLORS, type PreparedTrack, SIZES, prepareTrack } from "./prepare";
 import { type Layers, type Moment, type SeeThrough, type SeeThroughStyle, createSeeThrough } from "./see-through";
 import { STYLES } from "./see-through-styles";
-
-export const COLORS: Record<Piece["color"], number> = {
-  coral: 0xee6651,
-  teal: 0x12948f,
-  marigold: 0xf2a117,
-  "off-white": 0xf1ebdf,
-  yellow: 0xffd050,
-  orange: 0xff8024,
-  lime: 0xb4dc2e,
-  purple: 0x3f2391,
-  steel: 0xb9b8b5,
-};
 
 /** Numbers are the plastic's own color, only a little deeper, or paler where it is dark already. */
 function ink(color: Color): Color {
@@ -37,41 +25,42 @@ export interface TrackModel {
   readonly companion: Object3D | null;
   /** Show the hidden marble another way. */
   setStyle(style: SeeThroughStyle): void;
+  /** Release the graphics memory. Nothing else may be called afterwards. */
+  dispose(): void;
 }
 
-export function createTrackModel(track: Track, firstStyle: SeeThroughStyle = STYLES[0]!): TrackModel {
+export function createTrackModel(
+  track: Track,
+  firstStyle: SeeThroughStyle = STYLES[0]!,
+  prepared: PreparedTrack = prepareTrack(track),
+): TrackModel {
   const group = new Group();
-  const built = buildTrack(track.sections);
-  const parts = built.parts.map(() => new Group());
+  const parts = Array.from({ length: prepared.parts }, () => new Group());
   if (parts.length > 0) group.add(...parts);
   const surroundings = createSurroundings();
-  const colors = built.pieces.map((piece) => new Color(COLORS[piece.color]));
-  const seen = lightBetween(built.pieces.map((shape, i) => ({ shape, color: colors[i]! })));
-  const finishes = built.pieces.map((piece, i) => ({
-    color: colors[i]!,
-    number: piece.number && { ...piece.number, ink: ink(colors[i]!) },
-    ...extent(piece.strip, 4, 1),
-    seams: piece.seams,
-    metal: piece.color === "steel",
-  }));
-  const meshes: Mesh[] = [];
-  for (const [key, indices] of neighbourhoods(built.pieces)) {
-    const mesh = new Mesh(merged(indices.map((i) => ({ piece: built.pieces[i]!, seen: seen[i]!, index: i }))));
+  const finishes = prepared.pieces.map(({ color: name, number, from, to, seams }) => {
+    const color = new Color(COLORS[name]);
+    return { color, number: number && { ...number, ink: ink(color) }, from, to, seams, metal: name === "steel" };
+  });
+  const meshes = prepared.regions.map(({ key, part, values, indices }) => {
+    const geometry = new BufferGeometry();
+    for (const [name, size] of Object.entries(SIZES)) geometry.setAttribute(name, new BufferAttribute(values[name]!, size));
+    geometry.setIndex(new BufferAttribute(indices, 1));
+    const mesh = new Mesh(geometry);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.name = `track around ${key}`;
     onlyThroughTheShell(mesh);
-    meshes.push(mesh);
-    const { part } = built.pieces[indices[0]!]!;
     (part === null ? group : parts[part]!).add(mesh);
-  }
+    return mesh;
+  });
 
   let discard = () => {};
   function dress(style: SeeThroughStyle) {
     discard();
     const plastics = createPlastic(surroundings, finishes, style);
     const { uniforms } = plastics;
-    const dressing = style.dress?.({ meshes, pieces: built.pieces }, { clear: plastics.clear, uniforms });
+    const dressing = style.dress?.({ meshes, pieces: prepared.pieces }, { clear: plastics.clear, uniforms });
     const extra = dressing ? [] : style.materials({ clear: plastics.clear, uniforms });
     const layers = meshes.map((mesh, i): Layers => {
       mesh.material = plastics.whole;
@@ -125,6 +114,10 @@ export function createTrackModel(track: Track, firstStyle: SeeThroughStyle = STY
     setStyle(style) {
       dressed = dress(style);
     },
+    dispose() {
+      discard();
+      for (const { geometry } of meshes) geometry.dispose();
+    },
     move(poses) {
       poses.forEach(({ position, orientation }, i) => {
         parts[i]!.position.copy(position);
@@ -138,63 +131,6 @@ export function createTrackModel(track: Track, firstStyle: SeeThroughStyle = STY
       surroundings.shadowSamples.value = count;
     },
   };
-}
-
-/** Width in centimetres of the regions whose pieces are drawn as one mesh. */
-const REGION = 7;
-
-/**
- * Pieces to draw together, by index: each moving part, and what is fixed in each
- * region. One mesh for everything would take the fewest calls, but then all of it
- * would be drawn for each of the six sides that the marble reflects, and close up.
- */
-function neighbourhoods(pieces: readonly Piece[]): Map<string, number[]> {
-  const regions = new Map<string, number[]>();
-  pieces.forEach(({ part, vertices }, i) => {
-    const middle = [0, 1, 2].map((axis) => {
-      const { from, to } = extent(vertices, 3, axis);
-      return Math.round((from + to) / 2 / REGION);
-    });
-    const key = part === null ? middle.join() : `part ${part}`;
-    regions.set(key, [...(regions.get(key) ?? []), i]);
-  });
-  return regions;
-}
-
-/** The least and most of one number out of every few. */
-function extent(values: ArrayLike<number>, every: number, which: number) {
-  let [from, to] = [Infinity, -Infinity];
-  for (let i = which; i < values.length; i += every) {
-    from = Math.min(from, values[i]!);
-    to = Math.max(to, values[i]!);
-  }
-  return { from, to };
-}
-
-/** Several pieces as one geometry, every vertex knowing which piece it belongs to. */
-function merged(pieces: readonly { piece: Piece; seen: Float32Array; index: number }[]): BufferGeometry {
-  const count = pieces.reduce((sum, { piece }) => sum + piece.vertices.length / 3, 0);
-  const all = { position: 3, normal: 3, strip: 4, seen: 4, piece: 1 };
-  const values = Object.fromEntries(Object.entries(all).map(([name, size]) => [name, new Float32Array(count * size)]));
-  const indices = new Uint32Array(pieces.reduce((sum, { piece }) => sum + piece.indices.length, 0));
-  let vertex = 0;
-  let used = 0;
-  for (const { piece, seen, index } of pieces) {
-    values.position!.set(piece.vertices, vertex * 3);
-    values.normal!.set(piece.normals, vertex * 3);
-    values.strip!.set(piece.strip, vertex * 4);
-    values.seen!.set(seen, vertex * 4);
-    const next = vertex + piece.vertices.length / 3;
-    values.piece!.fill(index, vertex, next);
-    for (const i of piece.indices) indices[used++] = i + vertex;
-    vertex = next;
-  }
-  const geometry = new BufferGeometry();
-  for (const [name, size] of Object.entries(all)) {
-    geometry.setAttribute(name, new BufferAttribute(values[name]!, size));
-  }
-  geometry.setIndex(new BufferAttribute(indices, 1));
-  return geometry;
 }
 
 /**

@@ -36,6 +36,7 @@ export interface OuterRing {
   clearNear(marble: Vec3): void;
   /** Calls `draw` with all of it solid. */
   whileSolid(draw: () => void): void;
+  dispose(): void;
 }
 
 /** The solid band around the outside of the shell, where a player's hands go. */
@@ -87,7 +88,8 @@ export function createRing(color: Color): OuterRing {
   // The bottom of the grooves, or the white page would shine through.
   const middle = (inner + outer) / 2;
   const within = profile.map(({ x, y }) => new Vector2(x - Math.sign(x - middle) * GROOVE, y - Math.sign(y) * GROOVE));
-  ring.add(new Mesh(new LatheGeometry(within, 160), material));
+  const grooves = new Mesh(new LatheGeometry(within, 160), material);
+  ring.add(grooves);
   // In one piece, for the grooves would be slits of light.
   const over = new Mesh(new LatheGeometry(profile, 16 * LENGTHS), clear);
   over.receiveShadow = true;
@@ -99,6 +101,9 @@ export function createRing(color: Color): OuterRing {
       uniforms.clearing.value = 0;
       draw();
       uniforms.clearing.value = 1;
+    },
+    dispose() {
+      for (const each of [geometry, grooves.geometry, over.geometry, material, clear]) each.dispose();
     },
   };
 }

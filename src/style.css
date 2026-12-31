@@ -1,3 +1,15 @@
+/* How far down the words on how to play begin: under Settings, and above the maze ball. */
+:root {
+  --how: calc(max(6px, env(safe-area-inset-top)) + min(9vh, 64px));
+}
+
+/* A wide window leaves room for just one line there. */
+@media (min-aspect-ratio: 1/1) {
+  :root {
+    --how: 46px;
+  }
+}
+
 html,
 body {
   margin: 0;
@@ -73,15 +85,20 @@ p {
   position: fixed;
   inset: 0;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: center;
-  padding: 0 0 max(120px, 16vh);
+  /* Right under the words on how to play. */
+  padding: calc(var(--how) + 26px) 0 0;
   border: 0;
   background: none;
-  font: 1rem system-ui, sans-serif;
+  font: 600 15px/1.45 system-ui, sans-serif;
   color: #6b7278;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+body:has(.settings.open) .start {
+  color: transparent;
 }
 
 /* Under the word Settings, where the maze ball leaves room on every screen. */
@@ -89,7 +106,7 @@ p {
   position: fixed;
   left: 16px;
   right: 16px;
-  top: calc(max(6px, env(safe-area-inset-top)) + min(9vh, 64px));
+  top: var(--how);
   text-align: center;
   font: 15px/1.45 system-ui, sans-serif;
   color: #6b7278;
@@ -97,14 +114,6 @@ p {
   user-select: none;
   -webkit-user-select: none;
   transition: opacity 0.8s ease;
-}
-
-/* There the maze ball leaves none at the top, only in the corners. */
-@media (min-aspect-ratio: 1/1) {
-  .how {
-    inset: auto auto 20px 24px;
-    text-align: left;
-  }
 }
 
 .how.gone,

@@ -5,12 +5,7 @@ const STAYS = 5;
 export function createHowToPlay(handheld: boolean) {
   const text = document.createElement("div");
   text.className = "how";
-  const how = handheld ? "Tilt your phone or drag with your finger" : "Drag the ball with your mouse";
-  for (const line of [how, "to roll the marble along the numbers"]) {
-    const row = document.createElement("div");
-    row.textContent = line;
-    text.append(row);
-  }
+  text.textContent = handheld ? "Tilt your phone or drag your finger" : "Drag your mouse";
   let begun = false;
   return {
     text,

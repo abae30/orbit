@@ -1,5 +1,5 @@
 import { type Quat, type Vec3, add, cross, dot, fromRotationVector, length, multiply, scale, subtract, unit } from "../../simulation/vector";
-import type { Section, Station, Track, TrackColor } from "../index";
+import type { Section, Station, Track } from "../index";
 import { home } from "../moulded";
 import { type Flat, type Moulding, arc, circle, fence, plate } from "../mouldings";
 import { DEGREE, LIPS, type Three, at, bar, curl, flat, lane, last, pane, peg, place, strip } from "./ball-3-kit";
@@ -251,7 +251,6 @@ const inside = ledge(RIGHT, -1);
 /** Its two sides and its front, which has windows too narrow for the marble. */
 const shaft = (): Moulding[] => {
   const [top, bottom, front] = [KEY[1] - 1.45, -4.9, CAN.floor];
-  const long = top - bottom;
   const level = (top + bottom) / 2;
   const middle = (CHIMNEY.left + CHIMNEY.right) / 2;
   const half = (CHIMNEY.right - CHIMNEY.left) / 2 + 0.1;
@@ -259,8 +258,10 @@ const shaft = (): Moulding[] => {
   const side = (u: number): Moulding => plate({ at: spotOn(RIGHT, -1, u + 0.09, level, HALF - 0.02), heading: RIGHT.v, up: RIGHT.u }, "orange", box(0, front + 0.1 - HALF, bottom + 1.55 - level, top - level), [], 0.18);
   return [
     side(CHIMNEY.left - 0.1), side(CHIMNEY.right + 0.1),
+    // A rib down its front keeps a marble that comes in on the front over the first ledge.
+    strut(spotOn(RIGHT, -1, CHIMNEY.left + 1.1, top, front - 0.14), spotOn(RIGHT, -1, CHIMNEY.left + 1.1, CHIMNEY.top - 0.35, front - 0.14), facing(RIGHT, 1), "orange", 0.2, 0.42),
     plate(plane, "orange", flat(box(middle - half, middle + half, bottom + 1.55, top)), [-0.85, 0, 0.85].map((aside) => flat(slot(middle + aside, bottom + 1.9, top - 0.45))), 0.18),
-  ].slice(0, long > 0 ? 3 : 0);
+  ];
 };
 const box = (left: number, right: number, low: number, high: number): Flat[] => [[left, low], [right, low], [right, high], [left, high]];
 const slot = (u: number, low: number, high: number): Flat[] => strip([[u, low], [u, high]], 0.6);

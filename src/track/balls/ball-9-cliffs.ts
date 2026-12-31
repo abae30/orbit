@@ -1,0 +1,83 @@
+import { type Vec3, add, cross, dot, length, scale, subtract, unit } from "../../simulation/vector";
+import type { Station } from "../index";
+import { type Flat, type Moulding, type Plane, fence, onPlane, plate } from "../mouldings";
+import { DEGREE, type Extra, type Three, place } from "./ball-3-kit";
+
+/**
+ * A cliff: a flat slab standing in the shell, leaning and turned. Spots on it are given by `u`
+ * along it and `v` up it, the same on both of its faces. Face 1 looks along `u` x `v`, face -1 away.
+ */
+export interface Cliff {
+  middle: Vec3;
+  u: Vec3;
+  v: Vec3;
+}
+export type Face = 1 | -1;
+
+/** Half of its thickness. */
+export const HALF = 0.13;
+const FLOOR = HALF + 0.02;
+
+/** `along` and `over` are level: the way that u goes, and the way its top leans, by so many degrees. */
+export function cliff(middle: Three, along: Three, over: Three, lean: number): Cliff {
+  const [u, side] = [unit(place(along)), unit(place(over))];
+  const level = unit(subtract(side, scale(u, dot(side, u))));
+  return { middle: place(middle), u, v: add(scale({ x: 0, y: 1, z: 0 }, Math.cos(lean * DEGREE)), scale(level, Math.sin(lean * DEGREE))) };
+}
+export const facing = ({ u, v }: Cliff, face: Face): Vec3 => scale(cross(u, v), face);
+/** The spot at u and v, so far in front of the middle of the slab on that face. */
+export const spotOn = (it: Cliff, face: Face, u: number, v: number, off = HALF): Vec3 =>
+  add(add(it.middle, add(scale(it.u, u), scale(it.v, v))), scale(facing(it, face), off));
+export const wayOn = (it: Cliff, face: Face, u: number, v: number, off = 0): Vec3 => add(add(scale(it.u, u), scale(it.v, v)), scale(facing(it, face), off));
+
+/** Track that lies on a face, which is then the floor. `lift` holds it off by so much more. */
+export const onFace = (it: Cliff, face: Face) => (u: number, v: number, du: number, dv: number, { lift = 0, climb = 0, ...extra }: Extra & { lift?: number; climb?: number } = {}): Station => ({
+  at: spotOn(it, face, u, v, FLOOR + lift),
+  heading: unit(wayOn(it, face, du, dv, climb)),
+  up: facing(it, face),
+  width: 1.5,
+  rim: 0,
+  lips: [0.5, 0.5],
+  thickness: 0.2,
+  ...extra,
+});
+
+/** The plane of a face, for fences and pegs, and how to draw on it by u and v. */
+export function drawing(it: Cliff, face: Face, off = HALF): { plane: Plane; flat: (points: readonly Flat[]) => Flat[] } {
+  return {
+    plane: { at: spotOn(it, face, 0, 0, off), heading: it.v, up: facing(it, face) },
+    flat: (points) => points.map(([u, v]): Flat => [face * u, v]),
+  };
+}
+export function fenceOn(it: Cliff, face: Face, color: Moulding["color"], path: readonly Flat[], height: number, thickness = 0.18, off = HALF + 0.02): Moulding {
+  const { plane, flat } = drawing(it, face, off);
+  return fence(plane, color, flat(path), height, thickness);
+}
+
+/** The slab itself. Corners of the outline that would come too near the shell are drawn in to it. */
+export function slab(it: Cliff, color: Moulding["color"], outline: readonly Flat[], holes: readonly (readonly Flat[])[], radius = 8.4): Moulding {
+  const { plane, flat } = drawing(it, 1);
+  const n = facing(it, 1);
+  const off = dot(it.middle, n);
+  const foot: Flat = [-dot(it.middle, it.u), -dot(it.middle, it.v)];
+  const most = Math.sqrt(radius ** 2 - (Math.abs(off) + HALF) ** 2);
+  const inside = outline.map(([u, v]): Flat => {
+    const far = Math.hypot(u - foot[0], v - foot[1]);
+    const share = Math.min(1, most / far);
+    return [foot[0] + (u - foot[0]) * share, foot[1] + (v - foot[1]) * share];
+  });
+  return plate(plane, color, flat(inside), holes, 2 * HALF);
+}
+
+/** Any track, and its fittings, at places by so far onwards, to the right and above a station. */
+export function by({ at, heading, up }: Station, onwards: number, right: number, above: number): Vec3 {
+  const [ahead, top] = [unit(heading), unit(up)];
+  return add(at, add(add(scale(ahead, onwards), scale(cross(ahead, top), right)), scale(top, above)));
+}
+/** A wall across the end of a lane, `on` centimetres on from a station. */
+export function stop(on: Station, onwards: number, height: number, color: Moulding["color"], thickness = 0.18): Moulding {
+  const half = on.width / 2 + 0.14;
+  return plate({ at: by(on, onwards + thickness / 2, 0, 0), heading: on.up, up: on.heading }, color, [[-half, -0.18], [half, -0.18], [half, height - 0.15], [half - 0.15, height], [0.15 - half, height], [-half, height - 0.15]], [], thickness);
+}
+export const apart = (a: Vec3, b: Vec3) => length(subtract(a, b));
+export { onPlane };

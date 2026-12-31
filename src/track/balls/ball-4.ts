@@ -58,7 +58,7 @@ const along = (x: number, y: number, z: number, far = STRAP): Place => {
   return { at: scale(out, far), up: scale(out, -1) };
 };
 const lane: Shape = { width: 1.5, lips: [0.45, 0.45] };
-const strap: Shape = { width: 1.5, lips: [0.5, 0.5] };
+const strap: Shape = { width: 1.5, lips: [0.65, 0.65] };
 
 // ---- What holds it together ----
 
@@ -71,7 +71,14 @@ function peg(from: Vec3, color: TrackColor, facing: Vec3 = UP, wide = 0.8, thick
   return plate({ at: scale(up, thick / 2), heading: out, up }, color, [[-half, near], [half, near], [half, RIM - 0.25], [half - 0.12, RIM], [0.12 - half, RIM], [-half, RIM - 0.25]], [], thick);
 }
 /** The same from beneath the floor of some track. */
-const pegged = (on: Station, color: TrackColor, wide?: number) => peg(frame(on).place(0, -0.16), color, on.heading, wide);
+function pegged(on: Station, color: TrackColor, wide = 0.8): Moulding {
+  const { place, above, right, ahead } = frame(on);
+  const root = place(0, -0.2);
+  const out = unit(root);
+  // Where it leaves aslant, it starts lower, so that no corner of it comes up through the floor.
+  const rises = (wide / 2) * Math.abs(dot(out, right)) + 0.25 * Math.abs(dot(out, ahead)) - 0.1;
+  return peg(add(root, scale(out, Math.max(0, rises / Math.max(0.3, -dot(out, above))))), color, on.heading, wide);
+}
 /** A pair of rivets side by side through the floor of some track, seen from behind it. */
 const riveted = (on: Station, back = 0, deep = 0.3): Moulding[] => {
   const { place, above } = frame(on);
@@ -114,7 +121,6 @@ const down: Section = {
     plate({ at: sloping(0, 0, 0.42), heading: v(0, 0, -1), up: LEVEL }, "yellow", [...arc(0, 0, 5.75, -16, 40), ...arc(0, 0, 4.1, 40, -16)], [slot(0, 0, 4.95, 0.95, -8, 8), slot(0, 0, 4.95, 0.95, 18, 32)]),
     peg(sloping(5.35, 4.75, 0.46), "yellow", LEVEL, 0.8, 0.26),
     peg(sloping(7.35, 0.95, 0.6), "yellow", LEVEL, 0.8, 0.26),
-    pegged(start.hollow, "yellow", 1.5),
   ],
 };
 
@@ -152,7 +158,7 @@ const climb: Section = {
     ...riveted(climbing.at(-1)!, -0.5),
   ],
 };
-const high = moulded(swingingCarrier(carrierAt, { colors: { track: "lime", cradle: "orange" } }), { colors: { "off-white": "purple" } });
+const high = moulded(swingingCarrier(carrierAt, { colors: { track: "lime", cradle: "orange" }, lip: 0.16 }), { colors: { "off-white": "purple" } });
 
 // ---- Down the right wall into the turnstile ----
 
@@ -174,7 +180,7 @@ const fall: Section = {
     ...riveted(high.end, 0.45),
     // The turnstile's block, which holds it to the shell.
     plate({ at: scale(dishOut, 8.17), heading: UP, up: scale(dishOut, -1) }, "lime", [[-1.3, -0.8], [-0.8, -1.3], [0.8, -1.3], [1.3, -0.8], [1.3, 0.8], [0.8, 1.3], [-0.8, 1.3], [-1.3, 0.8]], [], 0.5),
-    peg(scale(dishOut, 8.4), "lime", UP, 1.4, 1.4),
+    peg(scale(dishOut, 8.4), "lime", UP, 1.4, 1),
     ...[[1, 0.95], [-1, 0.95], [1, -0.95], [-1, -0.95]].map(([x, y]) => {
       const { place } = frame({ at: scale(dishOut, 8.67), heading: UP, up: dishOut });
       return rivet(place(y!, 0, x!), dishOut, 0.2);
@@ -252,21 +258,22 @@ const winding = track(
       { at: v(-1.9, -5.7, -1.2), heading: v(1, -0.1, 0) },
       { at: v(0, -5.95, -0.4), heading: v(0.7, -0.1, 0.7) },
       { at: v(0.75, -6.15, 1.5), heading: v(0, -0.1, 1) },
-      { at: v(0, -6.35, 3.3), heading: v(-0.75, -0.1, 0.65) },
+      { at: v(0.2, -6.3, 3.05), heading: v(-0.7, -0.1, 0.7) },
+      { at: v(-0.75, -6.45, 3.45), heading: v(-1, -0.1, 0) },
     ],
-    { width: 1.5, lips: [0.95, 0.5] },
+    { width: 1.5, lips: [1, 0.5] },
   );
 /** The block that it stands on, broad and deep, with a hole through it. */
 const blockOut = unit(add(winding[7]!.at, v(0.1, 0, -0.35)));
 const blockTop = length(winding[7]!.at) + 0.2;
 const blockFront = unit(subtract(v(0, 0, 1), scale(blockOut, blockOut.z)));
-const blockPlane: Plane = { at: scale(blockFront, 0.7), heading: blockOut, up: blockFront };
+const blockPlane: Plane = { at: scale(blockFront, 0.5), heading: blockOut, up: blockFront };
 const block = plate(
   blockPlane,
   "lime",
   [[-0.95, blockTop], [0.95, blockTop], [0.95, 8.1], [1.5, 8.5], [1.5, 9.78], [0.75, 9.86], [0, 9.89], [-0.75, 9.86], [-1.5, 9.78], [-1.5, 8.5], [-0.95, 8.1]],
   [circle(0, 8.0, 0.42)],
-  1.4,
+  1,
 );
 const blockRivets = [-1.05, 1.05].map((aside) => rivet(onPlane(blockPlane, [aside, 9.1]), blockFront, 0.22));
 const corkscrew: Section = {
@@ -277,7 +284,7 @@ const corkscrew: Section = {
   mouldings: [...door.box, block, ...blockRivets, pegged(winding[3]!, "orange", 1), hoop(winding[4]!, "purple", 1.05)],
 };
 const CUP = { radius: 1.05, wall: 0.16, deep: 0.95 };
-const cupAt = v(-1.6, -7.6, 3.3);
+const cupAt = v(-1.95, -7.6, 3.45);
 const cup: Section = {
   name: "finish cup",
   color: "purple",

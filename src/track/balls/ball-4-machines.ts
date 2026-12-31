@@ -41,7 +41,7 @@ function arm(axle: Vec3, foot: Vec3, facing: Vec3, color: TrackColor, wide = 0.6
 
 // ---- Paddle wheel ----
 
-export const WHEEL = { casing: 2.55, tip: 2.32, blades: 6, half: 0.62, cheek: 0.13, width: 1.7 };
+export const WHEEL = { casing: 2.55, tip: 2.32, blades: 6, half: 0.62, cheek: 0.11, width: 1.76 };
 
 export interface WheelPlace {
   /** The middle of its axle. */
@@ -111,7 +111,7 @@ export function paddleWheel({ at, heading, up, colors }: WheelPlace) {
         name: "paddle wheel",
         color: colors.casing,
         steps: 3,
-        stations: [round(92, 0.75), round(69, 0.75), round(46, 0.75), round(23, 0.75), { ...round(0, 0.75), rolling: undefined }, end],
+        stations: [{ ...round(92, 0.3), width: width + 0.2 }, round(69, 0.75), round(46, 0.75), round(23, 0.75), { ...round(0, 0.75), rolling: undefined }, end],
         mouldings: holds,
       },
       wheel,
@@ -195,8 +195,8 @@ export function trapdoor(from: Station, colors: { box: TrackColor; door: TrackCo
   const { place, way, right, above, ahead } = frame(from);
   const { long, drop, opens } = TRAPDOOR;
   const half = from.width / 2;
-  const door = { width: 1.2, rim: 0, lips: [0, 0] as const, thickness: 0.2 };
-  const axle = place(0.22, -0.2);
+  const door = { width: 0.94, rim: 0, lips: [0, 0] as const, thickness: 0.2 };
+  const axle = place(0.4, -0.2);
   const lean = 62 * DEGREE;
   /** From the axle back and down to the weight. */
   const down = way(-Math.cos(lean), -Math.sin(lean));
@@ -228,15 +228,15 @@ export function trapdoor(from: Station, colors: { box: TrackColor; door: TrackCo
           axis: scale(right, -1),
           limits: [0, opens * DEGREE],
           drag: 25,
-          axle: { from: 0.4, to: half + 0.32, light: true },
+          axle: { from: 0.27, to: half + 0.32, light: true },
           bars: [
             [
-              { at: add(axle, scale(across, 0.1)), heading: down, up: across, width: 0.7, rim: 0, thickness: 0.2 },
-              { at: add(axle, add(scale(down, 0.75), scale(across, 0.1))), heading: down, up: across, width: 0.7, rim: 0, thickness: 0.2 },
+              { at: add(axle, scale(across, -0.12)), heading: down, up: across, width: 0.7, rim: 0, thickness: 0.2 },
+              { at: add(axle, add(scale(down, 0.75), scale(across, -0.12))), heading: down, up: across, width: 0.7, rim: 0, thickness: 0.2 },
             ],
             [
-              { at: add(axle, add(scale(down, 0.7), scale(across, 0.4))), heading: down, up: across, width: 1.2, rim: 0, thickness: 0.8 },
-              { at: add(axle, add(scale(down, 1.65), scale(across, 0.4))), heading: down, up: across, width: 1.2, rim: 0, thickness: 0.8 },
+              { at: add(axle, add(scale(down, 0.7), scale(across, -0.05))), heading: down, up: across, width: 1.2, rim: 0, thickness: 0.7 },
+              { at: add(axle, add(scale(down, 1.65), scale(across, -0.05))), heading: down, up: across, width: 1.2, rim: 0, thickness: 0.7 },
             ],
           ],
         },
@@ -263,7 +263,7 @@ export function trapdoor(from: Station, colors: { box: TrackColor; door: TrackCo
 
 // ---- Swing door ----
 
-const PORTAL = { half: 1.2, open: 0.94, high: 2.35, axle: 1.72, thickness: 0.3 };
+const PORTAL = { half: 1.28, open: 1.02, high: 2.42, axle: 1.72, thickness: 0.3 };
 
 /** A door that hangs across a strap from a portal over it. The marble pushes it open and it falls to behind it, so there is no rolling back. */
 export function swingDoor(on: Station, colors: { portal: TrackColor; door: TrackColor }): { portal: Moulding; door: Flap } {
@@ -275,7 +275,7 @@ export function swingDoor(on: Station, colors: { portal: TrackColor; door: Track
     portal: plate(
       { at: place(thickness / 2, 0), heading: above, up: ahead },
       colors.portal,
-      [[-half, -0.3], [-open, -0.3], [-open, high - 0.65], [c - open, high - 0.3], [open - c, high - 0.3], [open, high - 0.65], [open, -0.3], [half, -0.3], [half, high - c], [half - c, high], [c - half, high], [-half, high - c]],
+      [[-half, -0.3], [-open, -0.3], [-open, high - 0.4], [0.1 - open, high - 0.3], [open - 0.1, high - 0.3], [open, high - 0.4], [open, -0.3], [half, -0.3], [half, high - c], [half - c, high], [c - half, high], [-half, high - c]],
       [],
       thickness,
     ),
@@ -284,10 +284,10 @@ export function swingDoor(on: Station, colors: { portal: TrackColor; door: Track
       at: place(0, axle),
       // Its foot swings ahead.
       axis: scale(right, 1),
-      limits: [0, 80 * DEGREE],
+      limits: [0, 74 * DEGREE],
       drag: 4,
-      axle: { from: 0.42, to: open + 0.06, light: true },
-      bars: [[hang(axle + 0.16, 0.8), hang(axle - 0.45, 0.8), hang(0.95, 1.24), hang(0.28, 1.24)]],
+      axle: { from: 0.36, to: open + 0.06, light: true },
+      bars: [[hang(axle + 0.16, 0.8), hang(axle - 0.45, 0.8), hang(0.95, 1.0), hang(0.28, 1.0)]],
     },
   };
 }

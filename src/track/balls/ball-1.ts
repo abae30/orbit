@@ -2,6 +2,7 @@ import type { Vec3 } from "../../simulation/vector";
 import { fromRotationVector } from "../../simulation/vector";
 import { type Section, type Station, type Support, type Track, restingOn } from "../index";
 import { type Flat, type Moulding, type Plane, arc, circle, fence, plate, rivet, thickened, tube } from "../mouldings";
+import { sweep } from "../ribbon";
 
 export const name = "The photo";
 
@@ -67,13 +68,13 @@ const orange: Section = {
   stations: [
     round(183, RIM, 0, -1, 0, channel(0.35, 0.35)),
     round(168, RIM, 0.45, -1, 0.35, channel(0.9, 0.7)),
-    round(145, 7.5, 1.75, -1, 0.42, channel(1, 0.7)),
-    round(126, 7.5, 2.75, -1, 0.15, channel(1, 0.7)),
+    round(147, 7.5, 1.7, -1, 0.4, channel(1, 0.7)),
+    round(127, 7.55, 2.72, -1, 0.2, channel(1, 0.7)),
     // Its wavy stretch across the back.
-    round(112, 6.95, 2.95, -1, 0, channel(1, 0.7)),
-    round(99, 7.5, 3, -1, 0, channel(1, 0.7)),
-    round(86, 6.95, 3, -1, 0, channel(1, 0.7)),
-    round(73, 7.45, 2.95, -1, 0, channel(1, 0.7)),
+    round(112, 6.85, 2.95, -1, 0, channel(1, 0.7)),
+    round(99, 7.55, 3, -1, 0, channel(1, 0.7)),
+    round(86, 6.85, 3, -1, 0, channel(1, 0.7)),
+    round(73, 7.5, 2.95, -1, 0, channel(1, 0.7)),
     round(58, 6.95, 2.8, -1, -0.12, channel(1, 0.7)),
     round(28, 5.95, 1.6, -1, -0.32, channel(1, 0.7)),
     round(4, 5.8, 0.65, -1, -0.32, channel(0.8, 0.6)),
@@ -87,8 +88,10 @@ const inwards: Section = {
   stations: [
     orange.stations.at(-1)!,
     round(-30, 5.75, 0, -1, 0, { lips: [0.4, 0.4] }),
-    spot([3.2, -3.55, 0], [-1, 0], { lips: [0.4, 0.4] }),
-    spot([0.72, -3.55, 0.07], [-1, 0], { lips: [0.4, 0.4] }),
+    spot([3.2, -3.5], [-1, 0], { lips: [0.4, 0.4] }),
+    spot([1.6, -3.37, 0.02], [-1, 0], { lips: [0.4, 0.4] }),
+    // It meets the lane from the second notch squarely, from the side.
+    spot([0.23, -3.62, 0.06], [-0.817, -0.576], { lips: [0.4, 0.4] }),
   ],
 };
 
@@ -106,7 +109,7 @@ const startTwo: Section = {
     spot([0, -8.45], [0, 1], { lips: [0.35, 0.35] }),
     spot([0, -6.6], [0, 1], { lips: [0.4, 0.4] }),
     spot([-0.05, -5.1], [-0.05, 1], { lips: [0.4, 0] }),
-    spot([-1.25, -3.55], [-1, 0], { lips: [0.4, 0.4] }),
+    spot([-1.25, -3.55], [-1, 0], { lips: [0.4, 0] }),
   ],
 };
 const hoopLane: Section = {
@@ -115,6 +118,7 @@ const hoopLane: Section = {
   steps: 1,
   stations: [
     startTwo.stations.at(-1)!,
+    spot([-1.55, -3.55], [-1, 0.02], { lips: [0.4, 0.4] }),
     spot([-2.75, -3.3], [LEFTWARD[0], LEFTWARD[1]], { lips: [0.4, 0.4] }),
   ],
 };
@@ -152,19 +156,32 @@ const leftDish: Section = {
   stations: [spot(left.dish, [0, 0, -1], { up: left.facing })],
   form: { kind: "dish", radius: 1.35, wall: 0.5, gaps: [{ at: 0, wide: 84 }] },
 };
+/** Down out of the left dish: its floor, a wall, bends back into a floor. */
+const [cx, cf, cy] = left.dish as [number, number, number];
+const [bx, bf] = [cx + LEFTWARD[0] * 0.05, cf + LEFTWARD[1] * 0.05];
+const BEND = cy - 1.52;
+const chute: Section = {
+  name: "left chute",
+  color: "lime",
+  steps: 1,
+  stations: [
+    spot([bx, bf, BEND], [0, 0, -1], { up: left.facing, lips: [0.4, 0.4] }),
+    spot([bx - LEFTWARD[0] * BEND * 0.293, bf - LEFTWARD[1] * BEND * 0.293, BEND * 0.293], [-LEFTWARD[0], -LEFTWARD[1], -1], { up: at(-LEFTWARD[0], -LEFTWARD[1], 1), lips: [0.4, 0.4] }),
+    spot([bx - LEFTWARD[0] * BEND, bf - LEFTWARD[1] * BEND], [-LEFTWARD[0], -LEFTWARD[1]], { lips: [0.4, 0.4] }),
+  ],
+};
 const toothed: Section = {
   name: "toothed lane",
   color: "yellow",
   steps: 2,
   stations: [
-    spot([-4.05, -0.35], [1, 0], { lips: [0.6, 0.6] }),
-    spot([-2.7, -0.4], [1, -0.1], { lips: [0.6, 0.6] }),
-    spot([-1.2, -1.05], [1, 0], { lips: [0.25, 0.4] }),
+    chute.stations.at(-1)!,
+    spot([-0.9, -1.05], [1, 0], { lips: [0.25, 0.4] }),
     spot([1.3, -1.05], [1, 0], { lips: [0.25, 0.4] }),
     spot([2, -0.85], [RIGHTWARD[0], RIGHTWARD[1]], { lips: [0.4, 0.4] }),
   ],
 };
-const right = wallTo(RIGHTWARD, toothed.stations.at(-1)!, 1, 0.5);
+const right = wallTo(RIGHTWARD, toothed.stations.at(-1)!, 1, 0.9);
 const rightWall: Section = { name: "right wall", color: "lime", steps: 1, stations: right.stations };
 /** Out of the right dish: onwards along the wall and down. */
 const [ox, of, oy] = [right.along[0] * 0.75, right.along[1] * 0.75, -0.66] as const;
@@ -173,7 +190,7 @@ const rightDish: Section = {
   color: "purple",
   steps: 1,
   stations: [spot(right.dish, [ox, of, oy], { up: right.facing })],
-  form: { kind: "dish", radius: 1.35, wall: 0.5, gaps: [{ at: 0, wide: 84 }] },
+  form: { kind: "dish", radius: 1.35, wall: 0.5, gaps: [{ at: 0, wide: 104 }] },
 };
 const [dx, df, dy] = right.dish as [number, number, number];
 const strap: Section = {
@@ -181,8 +198,9 @@ const strap: Section = {
   color: "lime",
   steps: 1,
   stations: [
-    spot([dx + ox * 1.52 + RIGHTWARD[0] * 0.08, df + of * 1.52 + RIGHTWARD[1] * 0.08, dy + oy * 1.52], [ox, of, oy], { up: right.facing, lips: [0.4, 0.4] }),
-    spot([5.75, -4.75, 1.1], [-0.35, -0.8, -0.45], { lips: [0.5, 0.5] }),
+    spot([dx + ox * 1.52 + RIGHTWARD[0] * 0.08, df + of * 1.52 + RIGHTWARD[1] * 0.08, dy + oy * 1.52], [ox, of, oy], { up: right.facing, lips: [0.5, 0.25], width: 1.7 }),
+    spot([5.75, -4.3, 1.78], [-0.25, -1, -0.15], { lips: [1, 0.4], width: 1.6 }),
+    spot([4.55, -5.35, 1.58], [-0.9, -0.45, -0.1], { lips: [0.9, 0.4] }),
   ],
 };
 
@@ -196,18 +214,21 @@ const startThree: Section = {
     spot([NOTCH, -8.45], [0, 1]),
     spot([NOTCH, -7.2], [0, 1]),
     spot([3.1, -6.2], [1, 0.05]),
-    round(-42, RIM, 0, 1, 0, { lips: [0.35, 0.6] }),
+    round(-46, RIM, 0, 1, 0, { lips: [0.35, 0.8] }),
+    round(-30, RIM, 0, 1, 0, { lips: [0.35, 0.8] }),
   ],
 };
 /** Middle of the orange rings. */
 const RINGS = [0, 4.3] as const;
 const ringRadius = (turns: number) => 2.65 - 0.62 * turns;
-const ringHeight = (turns: number) => -1.65 * Math.max(0, turns - 0.08);
+/** How far they go down in each turn: enough for the marble to pass under the one above. */
+const PITCH = 2.05;
+const ringHeight = (turns: number) => -PITCH * Math.max(0, turns - 0.16);
 const ringSpot = (turns: number, extra: Partial<Station> = {}): Station => {
   const a = radians(90 + 360 * turns);
   const r = ringRadius(turns);
   const [c, s] = [Math.cos(a), Math.sin(a)];
-  const drop = turns < 0.05 ? 0 : -1.65 / (2 * Math.PI * r);
+  const drop = turns < 0.14 ? 0 : -PITCH / (2 * Math.PI * r);
   return spot([RINGS[0] + r * c, RINGS[1] + r * s, ringHeight(turns)], [-s, c, drop], { width: 1.3, lips: [0.3, 0.5], ...extra });
 };
 const rimRight: Section = {
@@ -216,7 +237,7 @@ const rimRight: Section = {
   steps: 5,
   stations: [
     startThree.stations.at(-1)!,
-    round(-20, RIM, 0, 1),
+    round(-15, RIM, 0, 1),
     round(0, RIM, 0, 1),
     round(20, RIM, 0, 1),
     round(38, RIM - 0.05, 0, 1),
@@ -224,7 +245,7 @@ const rimRight: Section = {
     ringSpot(0),
   ],
 };
-const TURNS = 2.75;
+const TURNS = 2.5;
 const rings: Section = {
   name: "orange rings",
   color: "orange",
@@ -232,6 +253,9 @@ const rings: Section = {
   stations: Array.from({ length: Math.round(TURNS * 8) + 1 }, (_, i) => ringSpot(i / 8)),
 };
 const last = rings.stations.at(-1)!;
+/** A round cup at the end of the last ring, which leaves it straight on. */
+const CUP = 1.1;
+const [ex, ef, ey] = [last.at.x + 2.2, -last.at.z, last.at.y - 0.42] as const;
 const finish: Section = {
   name: "finish",
   color: "purple",
@@ -239,8 +263,14 @@ const finish: Section = {
   finish: true,
   stations: [
     last,
-    { ...ringSpot(TURNS + 0.2), at: { ...ringSpot(TURNS + 0.2).at, y: last.at.y - 0.3 }, heading: { ...ringSpot(TURNS + 0.2).heading, y: 0 }, lips: [0.5, 0.7] },
-    { ...ringSpot(TURNS + 0.42), at: { ...ringSpot(TURNS + 0.42).at, y: last.at.y - 0.1 }, heading: { ...ringSpot(TURNS + 0.42).heading, y: 0.3 }, lips: [0.5, 0.7] },
+    spot([ex - 1, ef, ey + 0.02], [1, 0, -0.06], { width: 2 * CUP, lips: [0.7, 0.7] }),
+    spot([ex, ef, ey], [1, 0, 0], { width: 2 * CUP, lips: [0.7, 0.7] }),
+    // On under where the marble settles, against the cup's round wall.
+    spot([ex + 0.68, ef, ey], [1, 0, 0], { width: 1.3, lips: [0, 0] }),
+  ],
+  mouldings: [
+    plate({ ...level, at: at(ex, ef, ey - 0.02) }, "purple", [...arc(0, 0, CUP + 0.15, -90, 90)], [], 0.3),
+    fence({ ...level, at: at(ex, ef, ey) }, "purple", arc(0, 0, CUP + 0.075, -92, 92), 0.7, 0.15),
   ],
 };
 
@@ -253,7 +283,7 @@ const wellEdge = (from: number, to: number): Flat[] =>
     const [a, r] = [radians(90 + 360 * turns), ringRadius(turns) + 0.95];
     return [RINGS[0] + r * Math.cos(a), RINGS[1] + r * Math.sin(a)];
   });
-const well: Flat[] = [...wellEdge(0.12, 0.38), [-1.7, 0.02], [1.5, 0.02], ...wellEdge(0.62, 0.9), ...arc(...RINGS, 1.75, 58, 128)];
+const well: Flat[] = [...wellEdge(0.1, 0.38), [-1.7, 0.02], [1.5, 0.02], ...wellEdge(0.62, 0.9), ...arc(...RINGS, 1.75, 58, 122)];
 /** Openings on both sides of the rings, bounded by a circle around the plate's middle and one around theirs. */
 const besideLeft: Flat[] = [...arc(0, 0, 6.3, 131, 171), ...arc(...RINGS, 3.95, 230, 172)];
 const besideRight: Flat[] = [...arc(0, 0, 4.75, 6, 32), ...arc(...RINGS, 3.95, 333, 300)];
@@ -270,7 +300,7 @@ const drops = [
   { hole: teardrop(1.7, -4.95, 0.3, [3.7, -4.75]), wall: teardrop(1.7, -4.95, 0.42, [4, -4.74]) },
 ];
 
-export const holes = [
+const holes = [
   well,
   besideLeft,
   besideRight,
@@ -338,6 +368,12 @@ const block: Moulding[] = [
   ...[..."START"].flatMap((letter, i) => print(letter, (i - 2) * 0.5, -0.62, i > 0 && i < 4 ? "yellow" : "purple")),
 ];
 
+/** The lips of the lane from the second notch on the side where the way in meets it, which leave room for that. */
+const bend = sweep(startTwo.stations.slice(2)).map(({ at, right }): Flat => [at.x + right.x * 0.83, -at.z - right.z * 0.83]);
+const besideMouth = [bend.slice(0, Math.round(bend.length * 0.2)), bend.slice(Math.round(bend.length * 0.84))].map((edge, i) =>
+  fence(onPlate, "purple", i === 0 ? [[bend[0]![0], bend[0]![1] - 0.9], ...edge] : [...edge, [-1.6, -2.72]], 0.4, 0.15),
+);
+
 /** A lug beside a lane, with a rivet through it. */
 const lug = (x: number, f: number, along: Flat, color: Moulding["color"], y = 0.05): Moulding[] => [
   plate({ ...level, at: at(0, 0, y) }, color, thickened([[x - along[0] * 0.3, f - along[1] * 0.3], [x + along[0] * 0.3, f + along[1] * 0.3]], 0.56), [], 0.25),
@@ -354,7 +390,7 @@ const hoop = tube(at(-1.57, -3.5, 0.82), at(-1, 0.05), "purple", 1.1, 1.27, 0.35
 /** Posts that hold the orange channel at its outer wall. */
 const posts = [126, 73].map((degrees): Support => {
   const [c, s] = [Math.cos(radians(degrees)), Math.sin(radians(degrees))];
-  const r = degrees === 126 ? 8.47 : 8.42;
+  const r = degrees === 126 ? 8.5 : 8.45;
   const post = (y: number) => spot([r * c, r * s, y], [0, 0, 1], { up: at(c, s), width: 0.5, thickness: 0.2 });
   return { stations: [post(-0.2), post(3.1)].map(({ lips: _, ...rest }) => rest), color: "orange" };
 });
@@ -364,7 +400,7 @@ const ribs = [0.25, 0.75].map((turns): Support => {
   const [c, s] = [Math.cos(a), Math.sin(a)];
   const point = (t: number) => {
     const r = ringRadius(t) + 0.92;
-    return spot([RINGS[0] + r * c, RINGS[1] + r * s, ringHeight(t) - 0.1], [-0.62 * c, -0.62 * s, -1.65], { up: at(c, s, -0.37), width: 0.45, thickness: 0.18 });
+    return spot([RINGS[0] + r * c, RINGS[1] + r * s, ringHeight(t) - 0.1], [-0.62 * c, -0.62 * s, -PITCH], { up: at(c, s, -0.37), width: 0.45, thickness: 0.18 });
   };
   return { stations: [point(turns - 0.02), point(turns + 1), point(turns + 2 - (turns > 0.5 ? 0.98 : 0) + 0.03)].map(({ lips: _, ...rest }) => rest), color: "orange" };
 });
@@ -376,9 +412,10 @@ const route: Section[] = [
   { ...orange, supports: posts },
   inwards,
   startTwo,
-  { ...hoopLane, mouldings: [hoop] },
+  { ...hoopLane, mouldings: [hoop, ...besideMouth] },
   { ...leftWall, mouldings: lugs(leftWall.stations[0]!, "lime") },
   leftDish,
+  chute,
   { ...toothed, mouldings: [teeth] },
   { ...rightWall, mouldings: lugs(rightWall.stations[0]!, "lime") },
   rightDish,

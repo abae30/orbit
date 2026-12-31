@@ -130,7 +130,7 @@ const stirrup = pegged(low.cradle, "purple", 0.9);
 // ---- Up the left wall and under the top ----
 
 /** The carrier is laid back a little along the curve of the shell. */
-const carrierAt: Station = { at: v(-4.7, 6.2, 1.8), heading: v(0.93, 0.37, 0.22), up: v(0.37, -0.93, 0), width: 1.6, rim: 0.5, lips: [0.5, 0.5] };
+const carrierAt: Station = { at: v(-4.7, 6.22, 1.8), heading: v(0.93, 0.37, 0.22), up: v(0.37, -0.93, 0), width: 1.6, rim: 0.5, lips: [0.5, 0.5] };
 const climbing = track(
     [
       low.end,
@@ -202,7 +202,7 @@ const behind = (far: number, y: number) => add(v(WHEEL_AT.x, y, WHEEL_AT.z), sca
 const railWay = track(
   [
     dish.exit,
-    { ...along(0.9, 0.27, -0.32, 8.1), width: 0.9, lips: [0.22, 0.22] },
+    { ...along(0.9, 0.31, -0.32, 8.1), width: 0.9, lips: [0.22, 0.22] },
     { ...along(0.73, 0.47, -0.52, 8.2), ...thin },
     { ...along(0.43, 0.6, -0.68, 8.2), ...thin },
     { ...along(0.12, 0.71, -0.69, 8.2), ...thin },
@@ -215,10 +215,10 @@ const sinking = track(
     [
       railWay.at(-1)!,
       { ...along(-0.42, 0.74, -0.53, 8.1), heading: v(-0.75, -0.6, 0.12), width: 1.5, lips: [0.45, 0.45] },
-      { at: behind(6.25, 4.6), heading: v(0, -1, 0), up: forth },
+      { at: behind(6.2, 4.7), heading: v(0, -1, 0), up: forth },
       { at: behind(5.55, 1.85), heading: add(scale(forth, 1), v(0, -1, 0)), up: add(forth, UP) },
       { at: behind(3.9, 0.85), heading: add(forth, v(0, -0.12, 0)) },
-      { at: wheel.mouth, heading: add(forth, v(0, -0.08, 0)) },
+      { at: wheel.mouth, heading: add(forth, v(0, -0.25, 0)) },
     ],
     strap,
   );

@@ -42,6 +42,8 @@ function arm(axle: Vec3, foot: Vec3, facing: Vec3, color: TrackColor, wide = 0.6
 // ---- Paddle wheel ----
 
 export const WHEEL = { casing: 2.55, tip: 2.32, blades: 6, half: 0.62, cheek: 0.11, width: 1.76 };
+/** Degrees that the paddles lean ahead, the way the wheel goes. */
+const LEAN = 32;
 
 export interface WheelPlace {
   /** The middle of its axle. */
@@ -83,6 +85,8 @@ export function paddleWheel({ at, heading, up, colors, turned = 15 }: WheelPlace
   const out = (degrees: number) => way(Math.cos(degrees * DEGREE), Math.sin(degrees * DEGREE));
   const facing = (degrees: number) => way(-Math.sin(degrees * DEGREE), Math.cos(degrees * DEGREE));
   const side = cheek + half;
+  /** From the drum to where the tips go around. */
+  const paddle = Math.sqrt(tip ** 2 - (1.12 * Math.sin(LEAN * DEGREE)) ** 2) - 1.12 * Math.cos(LEAN * DEGREE);
   const first = out(spokes[0]!);
   const wheel: Section = {
     name: "wheel",
@@ -93,7 +97,9 @@ export function paddleWheel({ at, heading, up, colors, turned = 15 }: WheelPlace
     stations: [-0.5, 0.5].map((far) => ({ at: add(at, scale(first, far)), heading: first, up: facing(spokes[0]!), width: 2 * half - 0.3, rim: 0, thickness: 0.2 })),
     hinge: { at, axis: right, drag: 70, axle: { from: side - 0.3, to: 1.3 } },
     mouldings: [
-      ...spokes.map((degrees) => blade(at, out(degrees), facing(degrees), colors.blades, half, 0.25, tip, 0.18)),
+      ...spokes.map((degrees) => blade(at, out(degrees), facing(degrees), colors.blades, half, 0.25, 1.1, 0.18)),
+      // The paddles lean ahead. Were they straight, a marble that met one end-on would press on the axle and turn nothing.
+      ...spokes.map((degrees) => blade(add(at, scale(out(degrees), 1.12)), out(degrees + LEAN), facing(degrees + LEAN), colors.blades, half, 0, paddle, 0.12)),
       ...[1, -1].map((sign) => tube(add(at, scale(right, sign * half)), scale(right, sign), colors.wheel, 1.05, tip - 0.02, cheek, 60)),
       // The drum keeps the marble out by the casing.
       tube(add(at, scale(right, -half)), right, colors.wheel, 1.05, 1.2, 2 * half, 48),
@@ -106,7 +112,7 @@ export function paddleWheel({ at, heading, up, colors, turned = 15 }: WheelPlace
   });
   return {
     /** Where the middle of the lane that feeds it ends. */
-    mouth: place(-2.68, 0.55),
+    mouth: place(-2.5, 0.55),
     end,
     sections: [
       {
@@ -154,7 +160,7 @@ export function turnstile({ at, up, enters, leaves, colors }: TurnstilePlace) {
       {
         name: "turnstile",
         color: colors.dish,
-        steps: 2,
+        steps: 1,
         stations: [{ at, heading: ahead, up: above, width: 1.5, rim: 0, lips: [0, 0] }],
         form: {
           kind: "dish",
@@ -237,8 +243,8 @@ export function trapdoor(from: Station, colors: { box: TrackColor; door: TrackCo
               { at: add(axle, add(scale(down, 0.75), scale(across, -0.12))), heading: down, up: across, width: 0.7, rim: 0, thickness: 0.2 },
             ],
             [
-              { at: add(axle, add(scale(down, 0.7), scale(across, -0.05))), heading: down, up: across, width: 0.8, rim: 0, thickness: 0.7 },
-              { at: add(axle, add(scale(down, 1.65), scale(across, -0.05))), heading: down, up: across, width: 0.8, rim: 0, thickness: 0.7 },
+              { at: add(axle, add(scale(down, 0.7), scale(across, -0.05))), heading: down, up: across, width: 0.76, rim: 0, thickness: 0.7 },
+              { at: add(axle, add(scale(down, 1.65), scale(across, -0.05))), heading: down, up: across, width: 0.76, rim: 0, thickness: 0.7 },
             ],
           ],
         },

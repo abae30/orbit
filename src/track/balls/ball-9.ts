@@ -157,21 +157,21 @@ across.mouldings = [door.portal];
 
 const BRIDGE = { x: 1.6, from: 2.0, to: -1.7, height: 6.3 };
 const topCorner = corner("top", BACK, -1, 0, last(across), 1.5, 5.25, 1, [
-  at([5.0, 4.9, 4.75], [0, -1, 0.2], [0, 0, 1], LIPS(0.7)),
-  at([3.4, 3.5, 5.4], [-0.9, -0.3, 0.2], [0, 0, 1], LIPS(0.7)),
+  at([5.0, 4.8, 4.85], [0, -1, 0.24], [0, 0, 1], LIPS(0.7)),
+  at([3.4, 3.4, 5.5], [-0.95, -0.2, 0.24], [0, 0, 1], LIPS(0.7)),
   at([BRIDGE.x, BRIDGE.from, BRIDGE.height + 0.05], [0, -1, 0], [0, 0, 1], LIPS(0.6)),
 ]);
 const sway = swayBridge(at([BRIDGE.x, BRIDGE.from, BRIDGE.height], [0, -1, 0], [0, 0, 1]), BRIDGE.from - BRIDGE.to, { bridge: "purple", posts: "lime" });
 const RAIL = { width: 0.42, ...LIPS(0.2) };
 const thinRail: Section = lane("thin rail", "orange", 4, [
   at([BRIDGE.x, BRIDGE.to, BRIDGE.height - 0.08], [0, -1, 0], [0, 0, 1], LIPS(0.6)),
-  at([1.8, -2.8, 6.2], [0.3, -1, -0.2], [0, 0, 1], { width: 1.1, ...LIPS(0.3) }),
-  at([2.7, -4.2, 5.85], [0.75, -0.65, -0.35], [0, 0, 1], RAIL),
-  at([4.6, -4.8, 5.1], [1, 0.2, -0.3], [0, 0, 1], RAIL),
-  at([6.1, -3.4, 4.5], [0.55, 0.8, -0.35], [0, 0, 1], RAIL),
-  at([6.9, -1.7, 3.6], [0.2, 1, -0.6], [0, 0, 1], { width: 1.1, ...LIPS(0.3) }),
-  at([7.2, -0.1, 2.2], [0.05, 1, -0.8], [0, 0, 1], LIPS(0.7)),
-  at([7.0, 1.9, 1.1], [-0.15, 1, -0.1], [0, 0, 1], LIPS(0.8)),
+  at([1.75, -2.8, 6.1], [0.3, -1, -0.15], [0, 0, 1], LIPS(0.5)),
+  at([2.8, -4.2, 5.75], [0.85, -0.6, -0.25], [0, 0, 1], { width: 1.1, ...LIPS(0.4) }),
+  at([4.6, -4.8, 5.15], [1, 0.2, -0.32], [0, 0, 1], RAIL),
+  at([6.1, -3.5, 4.45], [0.5, 0.85, -0.36], [0, 0, 1], RAIL),
+  at([6.85, -1.8, 3.75], [0.25, 1, -0.38], [0, 0, 1], RAIL),
+  at([7.15, -0.1, 3.05], [0.05, 1, -0.38], [0, 0, 1], LIPS(0.6)),
+  at([7.0, 1.9, 2.4], [-0.15, 1, -0.2], [0, 0, 1], LIPS(0.8)),
 ]);
 
 // ---- The outside of the right cliff: past the barrier, up between the pegs and through the keyhole.

@@ -73,7 +73,7 @@ export function barrier(from: Station, colors: { lane: TrackColor; bar: TrackCol
   const across = (far: number, thickness: number) => ({ at: by(from, far - thickness / 2, left, axle), heading: up, up: scale(ahead, -1) });
   const end = lane(long, { width: 1.6, lips: [0.7, 0.7] });
   const cheek: Flat[] = [[-0.28, -axle - 0.2], [0.02, -axle - 0.2], [0.02, -0.3], [0.16, -0.1], [0.16, 0.12], [0.04, 0.24], [-0.16, 0.24], [-0.28, 0.12]];
-  const beam: Flat[] = [[0, 0.14], [-0.12, 0], [0, -0.14], [0.24, -0.5], [0.34, -0.86], [width - 0.08, -0.86], [width, -0.78], [width, -0.4], [width - 0.1, -0.3], [0.6, -0.12], [0.2, 0.14]];
+  const beam: Flat[] = [[0, 0.14], [-0.12, 0], [0, -0.14], [0.3, -0.42], [0.42, -0.72], [width - 0.08, -0.72], [width, -0.64], [width, -0.36], [width - 0.1, -0.26], [0.6, -0.12], [0.2, 0.14]];
   const weight: Flat[] = [[0, 0.12], [-0.4, 0.12], [-0.9, -0.2], [-0.9, -0.8], [-0.42, -0.8], [-0.42, -0.4], [0, -0.12]];
   return {
     end,
@@ -86,8 +86,8 @@ export function barrier(from: Station, colors: { lane: TrackColor; bar: TrackCol
         name: "barrier arm", color: colors.bar, steps: 0, bare: true,
         // Its own sleeve, along the axle.
         stations: [-0.22, 0.22].map((off) => ({ at: add(hinge, scale(ahead, off)), heading: ahead, up, width: 0.2, rim: 0, thickness: 0.1 })),
-        hinge: { at: hinge, axis: ahead, limits: [-opens * DEGREE, 0], drag: 4, axle: { from: 0, to: 0.62, light: true } },
-        mouldings: [plate(across(on, 0.2), colors.bar, beam, [], 0.2), plate(across(on, 0.32), colors.bar, weight, [], 0.32)],
+        hinge: { at: hinge, axis: ahead, limits: [-opens * DEGREE, 0], drag: 2, axle: { from: 0, to: 0.62, light: true } },
+        mouldings: [plate(across(on, 0.26), colors.bar, beam, [], 0.26), plate(across(on, 0.66), colors.bar, weight, [], 0.66)],
       },
     ],
   };

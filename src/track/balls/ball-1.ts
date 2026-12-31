@@ -302,7 +302,7 @@ const rods: Section = {
   steps: 2,
   // Their ends reach into the lanes and down into their floors.
   stations: lane([[RODS.from + 3, -4.13], [RODS.from + 1, -4], ...steps(RODS.from - 1, RODS.to + 1, 3).map((degrees) => [degrees, -4]), [RODS.to - 1, -4], [RODS.to - 3, -4.13]].map(([degrees, y]) => ring(degrees!, y!, { up: tipped(degrees!) })), usual),
-  form: { kind: "rods", apart: 0.62, radius: 0.14 },
+  form: { kind: "rods", apart: 0.76, radius: 0.14 },
   tucked: true,
 };
 const offRods: Section = { name: "way off the rods", color: "lime", steps: 1, stations: lane([ring(RODS.to, -4.04, { up: tipped(RODS.to) }), ring(RODS.to - 6, -4.04, { up: tipped(RODS.to - 6, 0.15) }), ring(RODS.to - 12, -4.04)], usual) };
@@ -407,6 +407,26 @@ function dress() {
   // It stops a marble that comes off the curl too fast.
   give(secondStart, fence(homeTwo.hollow, "yellow", [[1.12, -0.9], [1.14, 0.2], [1.08, 0.8]], 1.7, 0.18));
 
+  // Lime arms under the dishes, riveted to them from below, hold them to the strap and the curl.
+  const arm = (a: Vec3, b: Vec3, wide = 0.66): Moulding[] => {
+    const along = subtract(b, a);
+    const long = Math.hypot(along.x, along.y, along.z);
+    const up = subtract(UP, scale(along, dot(UP, along) / long ** 2));
+    const plane: Plane = { at: a, heading: along, up };
+    const under = (y: number) => rivet(add(add(a, scale(along, y / long)), scale(unit(up), -0.26)), scale(up, -1), 0.19);
+    return [plate(plane, "lime", thickened([[0, 0], [0, long]], wide), [], 0.26), under(0), under(0.55)];
+  };
+  give(dishOne, ...arm(around(324, 4.1, 3.5), around(324, 6, 3.62)), filler(around(324, 6.05, 3.4), 0.62));
+  give(dishTwo, ...arm(add(DISH_TWO, v(0.02, -0.18, 0.1)), v(4.2, 2.08, 3.3)));
+  // The curl stands on the side of the second start.
+  const side = beside(homeTwo.hollow, 0.35, -1.2, 0);
+  give(curl, plate({ at: add(side, v(0, 0, 0.42)), heading: UP, up: v(0, 0, 1) }, "lime", [[-0.35, -0.3], [0.35, -0.3], [0.3, 1.35], [-0.3, 1.35]], [], 0.24),
+    plate({ at: add(side, v(0, 0.12, 0.42)), heading: v(0, 0, -1), up: UP }, "lime", [[-0.35, 0], [0.35, 0], [0.35, 0.62], [-0.35, 0.62]], [], 0.3));
+  // The flight of stairs keeps to the shell too.
+  const tread = flight.sections[2]!.stations[1]!;
+  const rim = beside(tread, 0, -0.75, -0.18);
+  give(offRods, foot(rim, rim, subtract(UP, scale(unit(rim), dot(UP, unit(rim)))), "orange", 0.5, 0.26));
+
   // Teeth along the open edge of the lane across the plate.
   const edge = toothed.stations.slice(2, 4) as [Station, Station];
   give(toothed, teeth(edge[0], edge[1], "yellow"));
@@ -414,7 +434,7 @@ function dress() {
   // What the higher parts stand on.
   const leg = (x: number, z: number, from: number, to: number, color: Moulding["color"], wide = 0.7): Moulding =>
     plate({ at: v(x, 0, z + 0.12), heading: UP, up: v(0, 0, 1) }, color, [[-wide / 2, from], [wide / 2, from], [wide * 0.36, to], [-wide * 0.36, to]], [], 0.24);
-  give(wave, leg(-0.7, -3.42, DECK - 0.35, 3.25, "orange"), leg(1.7, -3.2, DECK - 0.35, 3.6, "orange"));
+  give(wave, leg(-0.7, -3.42, DECK - 0.35, 3.25, "orange"), leg(1.7, -3.2, DECK - 0.35, 3.6, "orange"), ...[[-0.7, -3.3], [1.7, -3.08]].flatMap(([x, z]) => [-0.17, 0.17].map((off) => rivet(v(x! + off, DECK - 0.1, z!), v(0, 0, 1), 0.13))));
 
   // Feet on the shell.
   give(rail, ...[137, 166, 192].map((degrees) => foot(around(degrees, 8.3, 3.68), out(degrees), UP, "purple", 0.36, 0.3)));
@@ -436,6 +456,10 @@ function dress() {
   give(arcThree, ...[60, 120].map((a) => hanger(2.06, a, -3.55, -2.6)));
 }
 
+/** A block that fills the space between an arm and the lane above it. */
+function filler(at: Vec3, high: number): Moulding {
+  return plate({ at: add(at, v(0, high, 0)), heading: out(324), up: UP }, "lime", [[-0.33, -0.2], [0.33, -0.2], [0.33, 0.2], [-0.33, 0.2]], [], high);
+}
 /** A purple hoop around a lane. */
 function hoopOn(on: Station): Moulding[] {
   return [tube(beside(on, -0.18, 0, 0.42), on.heading, "purple", 1.06, 1.24, 0.36)];

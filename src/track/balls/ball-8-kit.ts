@@ -19,31 +19,10 @@ export interface Knot extends Shape {
   up: Vec3;
   heading?: Vec3;
 }
-export const at = (x: number, y: number, z: number, up: Vec3 = UP, shape: Shape & { heading?: Vec3 } = {}): Knot => ({ at: vec(x, y, z), up: unit(up), ...shape });
 /** Near the shell, with the floor's back to it. */
 export const facingIn = (up: number, around: number, radius: number, shape: Shape = {}): Knot => {
   const out = towards(up, around);
   return { at: scale(out, radius), up: scale(out, -1), ...shape };
-};
-/** With the floor's back to the middle. */
-export const facingOut = (up: number, around: number, radius: number, shape: Shape = {}): Knot => {
-  const out = towards(up, around);
-  return { at: scale(out, radius), up: out, ...shape };
-};
-
-/**
- * The line that the seam of a tennis ball makes, on which the marble goes about the outside of
- * the nest: up over the top, down one side, beneath, up behind and over the top again.
- */
-const LOBE = 0.25;
-export const seam = (degrees: number): Vec3 => {
-  const t = degrees * DEGREE;
-  const [a, b] = [1 - LOBE, LOBE];
-  return unit(vec(a * Math.cos(t) + b * Math.cos(3 * t), -2 * Math.sqrt(a * b) * Math.sin(2 * t), -(a * Math.sin(t) - b * Math.sin(3 * t))));
-};
-export const onSeam = (degrees: number, radius: number, shape: Shape = {}): Knot => {
-  const out = seam(degrees);
-  return { at: scale(out, radius), up: out, ...shape };
 };
 
 export interface Part extends Omit<Section, "stations"> {

@@ -47,9 +47,11 @@ const one = homeAt("home", FRONT, 10.9, HOME);
 /** The ledge stands up on edge here, and goes over the top and down across from here. */
 const RISES = 8;
 const orbitWay = scale(onwards(RISES), -1);
-const orbit = (degrees: number, shape: object = {}): Knot => ({
-  at: add(scale(towards(0, RISES), LEDGE * Math.cos(degrees * DEGREE)), scale(UP, LEDGE * Math.sin(degrees * DEGREE))), up: orbitWay, ...shape,
-});
+const orbit = (degrees: number, shape: object = {}): Knot => {
+  // Over the top it arches up to near the shell.
+  const arch = 1.65 * Math.cos(Math.min(90, (Math.abs(degrees - 92) / 48) * 90) * DEGREE) ** 2;
+  return { at: add(scale(towards(0, RISES), LEDGE * Math.cos(degrees * DEGREE)), scale(UP, LEDGE * Math.sin(degrees * DEGREE) + arch)), up: orbitWay, ...shape };
+};
 const BEND = 1.5;
 const upFrom = { at: add(add(scale(towards(0, RISES), LEDGE), scale(orbitWay, BEND)), vec(0, SHELF, 0)), up: UP, heading: scale(orbitWay, -1) };
 /** Where the ledge lies level again, over the way in to the nest. */
@@ -102,12 +104,12 @@ const snailAt = (degrees: number): Knot => {
   const radius = SNAIL.from + (SNAIL.to - SNAIL.from) * (degrees / 360);
   return within(SNAIL.x + radius * Math.sin(a), SNAIL.y - radius * Math.cos(a), SNAIL.z, vec(-Math.sin(a), Math.cos(a), 0));
 };
-const FUNNEL = { y: -1.15, z: -2.35, hole: 0.66, radius: 2, depth: 1 };
+const FUNNEL = { y: -1.12, z: -2.35, hole: 0.66, radius: 2, depth: 1 };
 const CATCH = -3.1;
 const inside: Part[] = [
   { name: "gate", color: "yellow", steps: 2, shape: { width: 1.5, lips: [0.6, 0.6] }, knots: [within(-5, GATE, 0), within(-3.7, GATE, 0), within(-2.7, GATE, 0.1), within(-1, GATE, 1.15)] },
   { name: "snail", color: "orange", steps: 5, shape: { width: 1.35, lips: [0.5, 0.5] }, knots: [0, 36, 72, 108, 144, 180, 216, 252, 288, 322].map(snailAt) },
-  { name: "way to the funnel", color: "yellow", steps: 1, shape: { width: 1.2, lips: [0.5, 0.5] }, knots: [{ ...within(0.7, 0.42, 1.0), heading: way(0.75, -0.25, -0.7) }, { ...within(1.35, -0.15, -1.15, vec(0, 1, -0.25)), heading: way(0, -0.25, -1) }] },
+  { name: "way to the funnel", color: "yellow", steps: 1, shape: { width: 1.2, lips: [0.5, 0.5] }, knots: [{ ...within(0.7, 0.42, 1.0), heading: way(0.75, -0.25, -0.7) }, { ...within(1.35, -0.12, -1.15, vec(0, 1, -0.25)), heading: way(0, -0.25, -1) }] },
   { name: "funnel", color: "purple", steps: 1, knots: [], form: { kind: "bowl", hole: FUNNEL.hole, radius: FUNNEL.radius, depth: FUNNEL.depth, turns: "left", length: 5 } },
   {
     name: "catch", color: "yellow", steps: 1, apart: true, shape: { width: 1.5, lips: [0.6, 0.6] },
@@ -117,7 +119,7 @@ const inside: Part[] = [
 
 // ---- Out by the hammock and about the bottom of the shell.
 
-const HAMMOCK = { from: -3.37, to: -5.45, y: CATCH - 0.13, hung: 1.56 };
+const HAMMOCK = { from: -3.37, to: -5.41, y: CATCH - 0.13, hung: 1.54 };
 /** A place on the stairs, its floor level but for leaning in a little. */
 const tread = (around: number, y: number, radius: number, shape: object, lean = 0.12): Knot => {
   const out = towards(0, around);
@@ -159,7 +161,7 @@ const outer: Part[] = [
   ...stairs,
   {
     name: "thin rail", color: "purple", steps: 4, shape: { width: 0.5, lips: [0.15, 0.15] },
-    knots: [facingIn(-39, LOW + 5, 8.1, { width: 1.5, lips: [0.6, 0.6] }), facingIn(-46, LOW + 20, SHELL, { width: 1.1, lips: [0.3, 0.3] }), facingIn(-51, LOW + 33, SHELL, { width: 0.6, lips: [0.16, 0.16] }), facingIn(-54, LOW + 50, SHELL), facingIn(-52, LOW + 67, SHELL, { width: 0.6, lips: [0.16, 0.16] }), facingIn(-48, LOW + 80, SHELL, { width: 1.1, lips: [0.3, 0.3] })],
+    knots: [facingIn(-39, LOW + 5, 8.1, { width: 1.5, lips: [0.6, 0.6] }), facingIn(-46, LOW + 20, SHELL, { width: 1.1, lips: [0.3, 0.3] }), facingIn(-56, LOW + 34, SHELL, { width: 0.6, lips: [0.16, 0.16] }), facingIn(-63.5, LOW + 50, SHELL), facingIn(-57, LOW + 66, SHELL, { width: 0.6, lips: [0.16, 0.16] }), facingIn(-48, LOW + 80, SHELL, { width: 1.1, lips: [0.3, 0.3] })],
   },
   {
     name: "switchbacks", color: "orange", steps: 4, shape: { width: 1.35, lips: [0.6, 0.6] },
@@ -242,6 +244,11 @@ const gates = ([[1.35, -1.15, 0.0], [2.9, 1.15, 0.0]] as const).map(([far, from,
 
 const door = swingDoor(stationAt("gate", 2.4), { portal: "purple", door: "lime" });
 named("gate").flaps = [door.door];
+/** Beneath the lane, from one foot of the door's portal to the other. */
+const sill = (() => {
+  const { place, above } = frame(stationAt("gate", 2.4));
+  return strut("purple", place(0, -0.2, -1.2), place(0, -0.2, 1.2), above, 0.3, 0.2);
+})();
 
 {
   const middle = (HAMMOCK.from + HAMMOCK.to) / 2;
@@ -251,7 +258,7 @@ named("gate").flaps = [door.door];
     }));
   named("hammock").hinge = {
     at: spot(0, HAMMOCK.y + HAMMOCK.hung, middle), axis: way(0, 0, 1), limits: [-19 * DEGREE, 19 * DEGREE], drag: 4,
-    axle: { from: 0.76, to: 1.4, light: true }, bars: [slung(HAMMOCK.from - 0.4), slung(HAMMOCK.to + 0.4)],
+    axle: { from: 0.72, to: 1.34, light: true }, bars: [slung(HAMMOCK.from - 0.4), slung(HAMMOCK.to + 0.4)],
   };
 }
 
@@ -260,10 +267,10 @@ function gardenGate(on: Station, side: 1 | -1): { flap: Flap; post: Moulding[] }
   const { place, ahead, above, right } = frame(on);
   const aside = 1.2;
   const reach = aside + 0.2;
-  const leaf = (x: number): Station => ({ at: place(0.08, 0.98, side * (aside - x)), heading: scale(right, -side), up: ahead, width: 0.5, rim: 0, thickness: 0.16 });
+  const leaf = (x: number): Station => ({ at: place(0.08, 1.02, side * (aside - x)), heading: scale(right, -side), up: ahead, width: 0.5, rim: 0, thickness: 0.16 });
   return {
     flap: {
-      color: "orange", at: place(0, 0.98, side * aside), axis: scale(above, -side), limits: [0, 72 * DEGREE], drag: 3,
+      color: "orange", at: place(0, 0.98, side * aside), axis: scale(above, -side), limits: [0, 64 * DEGREE], drag: 3,
       axle: { from: 0.12, to: 0.62, light: true },
       bars: [[leaf(-0.15), leaf(reach)]],
     },
@@ -346,10 +353,17 @@ const pinned = (title: string, share: number, color: Moulding["color"]): Mouldin
   const line = along(named(title).stations);
   return pin(line.spot(line.long * share, 0, -0.2), color);
 };
+/** The ledge over the nest is held to the hoop beneath it, from behind its floor. */
+const struts = [16, 34, 46, 84, 100, 124, 142].map((on, i) => {
+  const { at } = orbit(on);
+  const back = scale(orbitWay, -0.2);
+  return strut(i % 2 ? "lime" : "purple", add(scale(unit(at), NEST - 0.15), back), add(at, back), orbitWay, 0.55, 0.24);
+});
 nest.push(
+  ...struts,
   ...lattice("yellow", 68, 158, [2.4, 1.3]),
   ...lattice("orange", RISES, 68, [2.4, 1.3, -1.3, -2.4]),
-  ...lattice("yellow", RISES + 180, 248, [2.4, 1.3]),
+  ...lattice("yellow", RISES + 180, 248, [2.55]),
   ...brackets,
   ...fins,
 );
@@ -359,9 +373,9 @@ const dressing: Record<string, Moulding[]> = {
   gates,
   "thin rail": [pinned("thin rail", 0.45, "yellow")],
   switchbacks: [pinned("switchbacks", 0.06, "orange"), pinned("switchbacks", 0.93, "orange")],
-  gate: [door.portal],
-  catch: [around("catch", 2.02, "purple", 1.05, 0.36, 0.46)],
-  "way out": [around("way out", 0.5, "purple", 1.05, 0.36, 0.56)],
+  gate: [door.portal, sill],
+  catch: [strut("yellow", spot(0, CATCH - 0.1, -2.45), spot(0, CATCH - 1.1, -2.5), sideways, 0.6, 0.6), around("catch", 2.05, "purple", 1.05, 0.36, 0.46)],
+  "way out": [around("way out", 0.66, "purple", 1.05, 0.36, 0.56)],
   "garden gates": [...garden.flatMap(({ post }) => post), pinned("garden gates", 0.55, "lime")],
   "lantern lane": [pinned("lantern lane", 0.35, "yellow")],
   "stair 3": [pinned("stair 3", 0.6, "orange")],
@@ -371,7 +385,6 @@ const dressing: Record<string, Moulding[]> = {
   finish: [stop],
 };
 for (const [title, mouldings] of Object.entries(dressing)) named(title).mouldings = mouldings;
-
 
 const TIP = 20;
 function heldAt(around: number, turned: number): Quat {

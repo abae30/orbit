@@ -8,12 +8,10 @@ export interface Settings {
   steering: Steering;
 }
 
-/** The sliders for steering, in the order they are shown. */
+/** The sliders for steering, in the order they are shown. The rest of steering is not for players to adjust. */
 export const SLIDERS: readonly { name: keyof Steering; label: string; min: number; max: number; step: number; unit: string }[] = [
   { name: "sensitivity", label: "Sensitivity", min: 0.5, max: 12, step: 0.5, unit: "" },
   { name: "topSpeed", label: "Top speed", min: 20, max: 180, step: 5, unit: "°/s" },
-  { name: "deadZone", label: "Dead zone", min: 0, max: 15, step: 0.5, unit: "°" },
-  { name: "selfLevel", label: "Self-level", min: 0, max: 8, step: 0.5, unit: "" },
   { name: "snappiness", label: "Snappiness", min: 0, max: 2, step: 0.05, unit: "" },
 ];
 

@@ -1,11 +1,11 @@
-import { add, scale, subtract, unit } from "../../simulation/vector";
+import { add, length, scale, subtract, unit } from "../../simulation/vector";
 import { type Section, type Station, type Track, restingOn } from "../index";
 import { seesaw } from "../mainstays";
 import { home, moulded } from "../moulded";
 import { sweep } from "../ribbon";
 import { trapdoor, turnstile } from "./ball-4-machines";
-import { plate } from "../mouldings";
-import { DEGREE, type Knot, type Laid, UP, box, course, endOf, frame, k, v } from "./ball-7-kit";
+import { type Moulding, circle, plate } from "../mouldings";
+import { DEGREE, type Knot, type Laid, UP, bar, box, course, endOf, frame, k, peg, pegged, riveted, v } from "./ball-7-kit";
 import { type Piece, brokenFloor, bumper, combination, cup, flight, sentry, tippingPlank, turnOver } from "./ball-7-obstacles";
 
 export const name = "The gauntlet";
@@ -26,7 +26,7 @@ const hump = (degrees: number, y: number, radius: number, crest: boolean): Knot 
   const a = degrees * DEGREE;
   return k(radius * Math.sin(a), y + (crest ? HUMPS.high : 0), radius * Math.cos(a), { up: v(-0.3 * Math.sin(a), 1, -0.3 * Math.cos(a)), heading: v(Math.cos(a), 0.12, -Math.sin(a)) });
 };
-const SNAIL = { y: 7.5, first: 2.88, pitch: 1.5, width: 1.2, turns: 1.09 };
+const SNAIL = { y: 7.5, first: 2.88, pitch: 1.5, width: 1.2, turns: 1.06 };
 const coil = (degrees: number): Knot => {
   const a = (90 + degrees) * DEGREE;
   const r = SNAIL.first - (SNAIL.pitch * degrees) / 360;
@@ -60,20 +60,29 @@ const ledgeWay = sweep(upper[1]!.stations).filter((_, i) => i % 3 === 0).map(({ 
 const brink = endOf(upper[2]!);
 const under = frame(brink);
 const landing: Station = { at: add(under.place(0.35, 0), v(0, 5.5 - SNAIL.y, 0)), heading: brink.heading, up: UP, width: 1.6, rim: 0, lips: [0.75, 0.75] };
-const quay = course(null, [{ name: "landing", color: "purple", steps: 1, knots: [landing, { ...landing, at: frame(landing).place(1.9, -0.05) }], mouldings: [plate({ at: frame(landing).place(0.12, 0), heading: UP, up: landing.heading }, "purple", box(1.8, 1.1, 0, 0.3), [], 0.16)] }]);
+const quay = course(null, [{ name: "landing", color: "purple", steps: 1, knots: [landing, { ...landing, at: frame(landing).place(1.4, -0.04) }], mouldings: [plate({ at: frame(landing).place(0.12, 0), heading: UP, up: landing.heading }, "purple", box(1.8, 1.1, 0, 0.3), [], 0.16)] }]);
 const plank = tippingPlank(endOf(quay[0]!), { plank: "yellow", blocks: "purple" });
 
-const left = course(plank.end, [
-  { name: "turn to the pegs", color: "lime", steps: 1, shape: { width: 1.5, lips: [0.6, 0.6] }, knots: [k(-6.2, 4.4, 0.5, { heading: v(-0.05, -0.3, -1), up: v(0.55, 0.8, 0), width: 2.2 })] },
-  { name: "bumpers", color: "lime", steps: 2, shape: { width: 3.1, lips: [0.5, 0.5] }, knots: [k(-6.2, 4.25, 0.1, { heading: v(0, -0.1, -1), up: v(0.62, 0.78, 0) }), k(-5.95, 3.7, -3.3, { heading: v(0.15, -0.1, -1), up: v(0.55, 0.83, 0.1) })] },
-  { name: "way to the cage", color: "yellow", steps: 1, shape: { width: 1.5, lips: [0.6, 0.6] }, knots: [k(-5.3, 3.2, -4.75, { heading: v(0.8, -0.3, -0.8), up: v(0.2, 0.9, 0.3) }), k(-4.0, 2.75, -5.5, { heading: v(1, -0.08, 0), up: v(0.08, 0.93, 0.36) })] },
+/** The marble rolls off the plank's end against its far wall, and goes on to the back. */
+const quayside = frame(plank.end).place(0.95, 0);
+const left = course(null, [
+  {
+    name: "corner", color: "lime", steps: 1, shape: { width: 1.7, lips: [0.8, 0] },
+    knots: [
+      { at: add(quayside, v(0, 0.02, 0.95)), heading: v(0, -0.03, -1) }, { at: add(quayside, v(-0.02, -0.02, -0.25)), heading: v(-0.05, -0.15, -1), up: v(0.05, 1, 0) },
+      k(-6.25, 4.55, -0.35, { heading: v(0, -0.3, -1), up: v(0.55, 0.8, 0), width: 2.4, lips: [0.6, 0.5] }),
+    ],
+    mouldings: [plate({ at: add(quayside, v(0, 0, 0.95)), heading: UP, up: v(0, 0, -1) }, "lime", box(2, 1.1, 0, 0.27), [], 0.16)],
+  },
+  { name: "bumpers", color: "lime", steps: 2, shape: { width: 3.1, lips: [0.5, 0.5] }, knots: [k(-6.25, 4.32, -0.75, { heading: v(0, -0.1, -1), up: v(0.62, 0.78, 0) }), k(-5.85, 3.7, -3.75, { heading: v(0.15, -0.1, -1), up: v(0.55, 0.83, 0.1) })] },
+  { name: "way to the cage", color: "yellow", steps: 1, shape: { width: 1.5, lips: [0.6, 0.6] }, knots: [k(-5.2, 3.2, -5.05, { heading: v(0.9, -0.3, -0.6), up: v(0.2, 0.9, 0.3) }), k(-4.0, 2.75, -5.5, { heading: v(1, -0.08, 0), up: v(0.08, 0.93, 0.36) })] },
 ]);
 
 const board = left[1]!;
 const [boardFrom, boardTo] = [board.stations[1]!, endOf(board)];
 const boardOn = frame({ at: boardFrom.at, heading: subtract(boardTo.at, boardFrom.at), up: add(boardFrom.up, boardTo.up) });
 /** Along the board and to its right: two pairs of posts to pass between, and a fat one between them to go around. */
-const posts = [[0.35, 0.85, 0.25], [0.35, -0.85, 0.25], [1.95, 0, 0.4], [3.55, 0.85, 0.25], [3.55, -0.85, 0.25]] as const;
+const posts = [[0.25, 0.85, 0.25], [0.25, -0.85, 0.25], [1.85, 0, 0.4], [3.4, 0.85, 0.25], [3.4, -0.85, 0.25]] as const;
 board.mouldings = posts.map(([x, z, radius]) => bumper(boardOn.place(x, 0, z), boardOn.above, "purple", radius));
 const bumpersWay = [[0, 0], [0.5, 0], [1.4, 0.75], [1.95, 0.98], [2.5, 0.75], [3.4, 0], [3.9, 0]].map(([x, z]) => ({ at: boardOn.place(x!, 0.5, z), up: boardOn.above }));
 
@@ -127,11 +136,11 @@ const toGate = course(endOf(beam[1]!), [{ name: "way to the turnstile", color: "
 const again = home({ color: "purple", out: v(0.68, -0.12, 0.74), down: v(0, -1, 0), leaves: "left", level: 83 });
 const second: Section = { ...again.sections[0]!, name: "second home" };
 const drop = course(gate.exit, [{ name: "way home", color: "lime", steps: 1, shape: { width: 1.5, lips: [0.6, 0.6] }, knots: [{ at: add(again.hollow.at, v(0.35, 1.6, -0.75)), heading: v(-0.35, -0.1, 1) }] }]);
-const tilt = moulded(seesaw({ ...again.end, rim: 0.5, heading: v(-1, 0, 0.1) }), { colors: { marigold: "orange", "off-white": "purple" } });
+const low = moulded(seesaw({ ...again.end, rim: 0.5, heading: v(-1, 0, 0.1) }), { colors: { marigold: "orange", "off-white": "purple" } });
 
 // ---- Down the left by steps, over on to the ceiling, along the rods and round to the corkscrew.
 
-const toSteps = course(tilt.end, [{ name: "bend to the steps", color: "lime", steps: 1, shape: { width: 1.55, lips: [0.55, 0.55] }, knots: [k(-5.35, -4.2, 3.7, { heading: v(-0.6, -0.05, -1) }), k(-5.7, -4.25, 2.5, { heading: v(0, -0.03, -1), lips: [0.42, 0.42] })] }]);
+const toSteps = course(low.end, [{ name: "bend to the steps", color: "lime", steps: 1, shape: { width: 1.55, lips: [0.55, 0.55] }, knots: [k(-5.35, -4.2, 3.7, { heading: v(-0.6, -0.05, -1) }), k(-5.7, -4.25, 2.5, { heading: v(0, -0.03, -1), lips: [0.42, 0.42] })] }]);
 const stairs = flight({ ...endOf(toSteps[0]!), up: UP, heading: v(0.1, 0, -1), at: add(endOf(toSteps[0]!).at, v(0, -0.2, 0.2)) }, { color: "lime", turn: 5, treads: 5, long: 1.15, drop: 0.3 });
 const toFlip = course(stairs.end, [{ name: "way to the turn-over", color: "yellow", steps: 1, shape: { width: 1.55, lips: [0.6, 0.6] }, knots: [k(-3.35, -5.75, -4.7, { heading: v(1, 0, -0.75) }), k(-2.2, -5.75, -5.15, { heading: v(1, 0, -0.08), width: 1.62 })] }]);
 const flip = turnOver(endOf(toFlip[0]!), { floor: "yellow", ceiling: "purple" });
@@ -148,7 +157,7 @@ const rods: Section = {
     { at: r1.place(0.15, 0.02), up: OFF, heading: offRods.heading! }, { at: r1.place(0.5, -0.12), up: OFF, heading: offRods.heading! },
   ] }])[0]!.stations,
 };
-const SCREW = { y: -3.7, z: 0.4, radius: 2.05, sinks: 2.25, turns: 0.85, from: 65 };
+const SCREW = { y: -3.7, z: 0.55, radius: 2.05, sinks: 2.25, turns: 0.85, from: 65 };
 /** Seen from above it goes round anticlockwise, from the back. */
 const screw = (share: number): Knot => {
   const a = (SCREW.from + share * SCREW.turns * 360) * DEGREE;
@@ -157,15 +166,62 @@ const screw = (share: number): Knot => {
   return k(r * Math.cos(a) + 0.1, SCREW.y - share * SCREW.turns * SCREW.sinks, SCREW.z - r * Math.sin(a), { heading: v(-Math.sin(a), -sink, -Math.cos(a)), up: v(-0.12 * Math.cos(a), 1, 0.12 * Math.sin(a)) });
 };
 const lower = course(null, [
-  { name: "bank", color: "lime", steps: 3, shape: { width: 1.5, lips: [0.6, 0.6] }, knots: [offRods, k(6.7, -4.15, -2.7, { up: v(-0.75, -0.75, 0.3) }), k(6.75, -4.35, -1.2, { up: v(-1, 0.25, 0) }), k(5.5, -4.15, 0.1, { up: v(-0.4, 0.9, -0.1), heading: v(-1, 0.05, 0.1) }), k(3.4, -3.85, -0.8, { heading: v(-1, 0.05, -0.5) }), screw(0)] },
+  { name: "bank", color: "lime", steps: 2, shape: { width: 1.5, lips: [0.6, 0.6] }, knots: [offRods, k(6.7, -4.15, -2.7, { up: v(-0.75, -0.75, 0.3) }), k(6.75, -4.35, -1.2, { up: v(-1, 0.25, 0) }), k(5.5, -4.15, 0.1, { up: v(-0.4, 0.9, -0.1), heading: v(-1, 0.05, 0.1) }), k(3.4, -3.85, -0.8, { heading: v(-1, 0.05, -0.5) }), screw(0)] },
   { name: "corkscrew", color: "yellow", steps: 4, shape: { width: 1.4, lips: [0.45, 0.75] }, knots: Array.from({ length: 12 }, (_, i) => screw((i + 1) / 12)) },
 ]);
 const cork = endOf(lower[1]!);
-const hatchAt = course(cork, [{ name: "way to the trapdoor", color: "yellow", steps: 0, shape: { width: 1.5, lips: [0.5, 0.5] }, knots: [k(1.0, -5.72, -1.5, { heading: v(-1, -0.03, -0.25) })] }]);
-const hatch = trapdoor({ ...endOf(hatchAt[0]!), at: frame(endOf(hatchAt[0]!)).place(-0.13, -0.05), up: UP }, { box: "lime", door: "orange" });
+const hatchAt = course(cork, [{ name: "way to the trapdoor", color: "yellow", steps: 0, shape: { width: 1.5, lips: [0.5, 0.5] }, knots: [k(1.0, -5.72, -1.5, { heading: v(-1, -0.03, -0.25), thickness: 0.2 })] }]);
+const hatch = trapdoor({ ...endOf(hatchAt[0]!), at: frame(endOf(hatchAt[0]!)).place(-0.04, -0.05), up: UP }, { box: "lime", door: "orange" });
 const last = frame(hatch.end);
 const runOut: Laid[] = course(hatch.end, [{ name: "under the trapdoor", color: "lime", steps: 0, shape: { width: 1.5, lips: [0.85, 0.85] }, knots: [{ at: last.place(1.6, -0.1), heading: last.ahead }], mouldings: hatch.box }]);
 const finish = cup(last.place(2.6, -0.68), last.ahead, "purple");
+
+// ---- What holds it: pegs out to the shell, and posts from one part to the next. ----
+
+const sections: Section[] = [
+  ...start.sections, ...upper, ...quay, ...plank.sections, ...left, ...lock.sections, ...into, bowl, ...catcher, ...post.sections, ...rail, ...holes.sections, ...beam, ...toGate, ...gate.sections, ...drop,
+  second, ...low.sections, ...toSteps, ...stairs.sections, ...toFlip, ...flip.sections, ...onRods, rods, ...lower, ...hatchAt, ...hatch.sections, ...runOut, finish,
+];
+const on = (title: string, i: number): Station => sections.find((it) => it.name === title)!.stations.at(i)!;
+/** Adds to what a section has moulded on to it. */
+const fit = (title: string, ...more: Moulding[]) => {
+  const i = sections.findIndex((it) => it.name === title);
+  sections[i] = { ...sections[i]!, mouldings: [...(sections[i]!.mouldings ?? []), ...more] };
+};
+fit("humps", pegged(on("humps", 3), "yellow"), pegged(on("humps", 5), "yellow"), ...riveted(on("humps", -1), -0.4));
+fit("ledge", pegged(on("ledge", 2), "lime"), pegged(on("ledge", 3), "lime"));
+fit("snail", ...[200, 300].map((degrees) => peg(v(3.3 * Math.cos(degrees * DEGREE), SNAIL.y - 0.05, -3.3 * Math.sin(degrees * DEGREE)), "orange")));
+{
+  const { place, right } = frame(landing);
+  fit("landing", ...[1, -1].map((side) => plate({ at: place(0.62, 0, side * 1.02), heading: UP, up: scale(right, side) }, "purple", box(1.1, 2.0, 0, 0.8), [box(0.55, 0.55, 0, 1.2)], 0.16)));
+}
+fit("bumpers", ...[-0.8, -3].map((z) => peg(v(-6.45, 4.0 + 0.1 * z, z), "lime", v(0, 0, 1), 1)));
+fit("combination", ...[0.6, 6.4].map((x) => peg(frame(on("combination", 0)).place(x, 0.6, -1.1), "purple", UP, 1)));
+fit("bowl", bar(v(-1.0, 1.05, -2.1), v(-1.0, 2.0, -5.2), v(1, 0, 0), "purple", 0.8, 0.26));
+fit("catcher", ...[1, -1].map((side) => plate({ at: v(-0.1 + side * 1.2, -1.25, -0.6), heading: UP, up: v(side, 0, 0) }, "orange", [[-0.7, -0.2], [0.7, -0.2], [0.5, 1.9], [-0.5, 1.9]], [circle(0, 0.95, 0.3)], 0.2)));
+fit("rail", ...[2, 4].map((i) => pegged(on("rail", i + 1), "purple", 0.6)));
+fit("broken floor 1", pegged(on("broken floor 1", 0), "orange", 1));
+fit("broken floor 3", pegged(on("broken floor 3", 1), "orange", 1));
+fit("beam", ...[1, 3].map((i) => pegged(on("beam", i), "orange")), peg(v(0, -2.8, -7.1), "orange", UP, 1.2, 0.6));
+{
+  const { place, ahead } = frame(on("turnstile", 0));
+  fit("turnstile", plate({ at: place(0, -0.14), heading: ahead, up: on("turnstile", 0).up }, "lime", box(2.2, 2.2), [], 0.5), peg(place(0, -0.75), "lime", ahead, 1.6, 0.9));
+}
+fit("bend to the steps", pegged(low.cradle, "purple", 0.9), pegged(on("bend to the steps", 1), "lime"));
+fit("flight 3", pegged(on("flight 3", 1), "lime"));
+fit("turn-over", pegged(on("turn-over", 0), "yellow", 1), pegged(on("turn-over", 1), "yellow", 1));
+fit("bank", ...[1, 3].map((i) => pegged(on("bank", i), "lime")));
+{
+  // One broad block under the front of the corkscrew, with holes through it.
+  const top = on("corkscrew", 7);
+  const down = unit(add(top.at, v(0, 0, 0.1)));
+  const from = length(top.at) + 0.3;
+  const facing = unit(subtract(v(0, 0, 1), scale(down, down.z)));
+  fit("corkscrew", plate({ at: scale(facing, 0.3), heading: down, up: facing }, "yellow", [[-0.9, from], [0.9, from], [1.25, from + 0.8], [1.6, 9.2], [1.5, 9.78], [0.75, 9.86], [0, 9.89], [-0.75, 9.86], [-1.5, 9.78], [-1.6, 9.2], [-1.25, from + 0.8]], [circle(0, from + 1.1, 0.5), circle(-0.75, 8.9, 0.36), circle(0.75, 8.9, 0.36)], 0.6));
+}
+fit("finish cup", peg(add(on("finish cup", 0).at, v(0, -0.2, 0)), "purple", UP, 1.1));
+
+const stepOf = (title: string) => sections.slice(0, sections.findIndex((it) => it.name === title)).reduce((sum, { steps }) => sum + steps, 1);
 
 /** For whoever plays it: the way over the pieces where the middle of the floor is not the way. */
 export const ways: Record<string, Piece["way"]> = { ledge: ledgeWay, bumpers: bumpersWay, sentry: post.way, combination: lock.way, "broken floor": holes.way, "turn-over": flip.way };
@@ -173,9 +229,6 @@ export const ways: Record<string, Piece["way"]> = { ledge: ledgeWay, bumpers: bu
 export const ball: Track = {
   start: restingOn(start.hollow),
   ring: "purple",
-  later: [],
-  sections: [
-    ...start.sections, ...upper, ...quay, ...plank.sections, ...left, ...lock.sections, ...into, bowl, ...catcher, ...post.sections, ...rail, ...holes.sections, ...beam, ...toGate, ...gate.sections, ...drop,
-    second, ...tilt.sections, ...toSteps, ...stairs.sections, ...toFlip, ...flip.sections, ...onRods, rods, ...lower, ...hatchAt, ...hatch.sections, ...runOut, finish,
-  ],
+  later: [{ step: stepOf("second home"), start: restingOn(again.hollow) }],
+  sections,
 };

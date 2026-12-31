@@ -18,7 +18,7 @@ export interface Piece {
 
 // ---- The tipping plank ----
 
-export const PLANK = { long: 3.1, gap: 0.14, tips: 0.27, axle: -0.62, falls: 0.3 };
+export const PLANK = { long: 2.9, gap: 0.14, tips: 0.27, axle: -0.62, falls: 0.3 };
 /** A plank on one pin beneath its middle line. It lies tipped over to one side or the other, and flops across when the marble does. */
 export function tippingPlank(on: On, colors: { plank: TrackColor; blocks: TrackColor }): Piece {
   const { place, ahead, above, right } = frame(on);
@@ -74,7 +74,7 @@ export function sentry(on: On, colors: { lane: TrackColor; post: TrackColor }): 
       { at: place(middle + 1.5, 0.5, 0.1), up: above },
     ],
     sections: [
-      { name: "sentry", color: colors.lane, steps: 1, stations: lanes[0]!, mouldings: [bracket(before + 0.02 - 0.18, 1), bracket(before + gap + 0.18 - 0.02, -1)] },
+      { name: "sentry", color: colors.lane, steps: 1, stations: lanes[0]!, mouldings: [bracket(before - 0.38, 1), bracket(before + gap + 0.38, -1)] },
       {
         name: "sentry post",
         color: colors.post,
@@ -85,7 +85,7 @@ export function sentry(on: On, colors: { lane: TrackColor; post: TrackColor }): 
           { at: add(hinge, scale(above, -0.35)), heading: scale(above, -1), up: ahead, width: 0.7, rim: 0, thickness: 0.2 },
           { at: add(hinge, scale(above, -0.95)), heading: scale(above, -1), up: ahead, width: 1.1, rim: 0, thickness: 0.2 },
         ].map((station) => ({ ...station, at: add(station.at, scale(ahead, 0.1)) })),
-        hinge: { at: hinge, axis: ahead, limits: [-1, 1], drag: 5, axle: { from: 0.02, to: 0.45, light: true } },
+        hinge: { at: hinge, axis: ahead, limits: [-0.8, 0.8], drag: 5, axle: { from: 0.1, to: 0.7, light: true } },
         mouldings: [
           plate({ at: add(hinge, scale(ahead, 0.07)), heading: above, up: ahead }, colors.post, [[-0.2, -0.6], [0.2, -0.6], [0.24, 0.6], [half, 0.95], [half, 1.6], ...arc(0, 1.6, half, 0, 180, 10).slice(1, -1), [-half, 1.6], [-half, 0.95], [-0.24, 0.6]], [], 0.14),
           // Two slabs that make the weight as heavy as it has to be.

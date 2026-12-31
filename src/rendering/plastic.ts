@@ -67,6 +67,8 @@ const VARYINGS = /* glsl */ `
   varying vec3 vOwn;
   flat varying vec4 vColor_;
   flat varying vec4 vInk;
+  /** Which piece it belongs to. */
+  flat varying float vPiece;
   /** Place along the track and height. */
   flat varying vec2 vNumber;
   /** Its digits from the right, or -1 for none; and how far the middle is from the rightmost, in digits. */
@@ -87,6 +89,7 @@ const VERTEX = /* glsl */ `
   vStrip = strip;
   vSeen = seen;
   vOwn = position;
+  vPiece = piece;
   {
     int row = int(piece + 0.5);
     vColor_ = texelFetch(finishes, ivec2(0, row), 0);

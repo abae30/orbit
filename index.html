@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Maze Ball</title>
+    <title>Orbit</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/style.css" />
     <script>
       // Kept in old JavaScript, for it speaks up when the browser cannot load the rest.
       function cannotShow() {
         if (!document.body) return document.addEventListener("DOMContentLoaded", cannotShow);
-        document.body.innerHTML = "<p>Sorry, this browser can’t show the Maze Ball.</p>";
+        document.body.innerHTML = "<p>Sorry, this browser can’t show Orbit.</p>";
       }
       window.addEventListener(
         "error",
@@ -27,7 +27,7 @@
     </script>
   </head>
   <body>
-    <noscript><p>Sorry, the Maze Ball needs JavaScript.</p></noscript>
+    <noscript><p>Sorry, Orbit needs JavaScript.</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

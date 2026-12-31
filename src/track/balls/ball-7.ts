@@ -36,7 +36,7 @@ const coils = Array.from({ length: 13 }, (_, i) => coil((i * SNAIL.turns * 360) 
 const upper = course(start.end, [
   {
     name: "humps", color: "yellow", steps: 3, shape: { width: 1.45, lips: [0.5, 0.5] },
-    knots: [k(2.5, 1.8, 3.9, { heading: v(1, 0, 0.15) }), k(3.9, 2.05, 4.0, { heading: v(1, 0, -0.1) }), hump(58, 2.35, 6.2, true), hump(69, 2.6, 6.5, false), hump(80, 2.95, 6.7, true), hump(91, 3.25, 6.7, false)],
+    knots: [k(2.5, 1.8, 4.1, { heading: v(1, 0, 0.15) }), k(3.9, 2.05, 4.35, { heading: v(1, 0, -0.1) }), hump(56, 2.35, 6.4, true), hump(69, 2.6, 6.5, false), hump(80, 2.95, 6.7, true), hump(91, 3.25, 6.7, false)],
   },
   {
     // With a wall on one side only, first outside and then inside.
@@ -64,17 +64,17 @@ const quay = course(null, [{ name: "landing", color: "purple", steps: 1, knots: 
 const plank = tippingPlank(endOf(quay[0]!), { plank: "yellow", blocks: "purple" });
 
 /** The marble rolls off the plank's end against its far wall, and goes on to the back. */
-const quayside = frame(plank.end).place(0.95, 0);
+const quayside = frame(plank.end).place(0.98, 0);
 const left = course(null, [
   {
     name: "corner", color: "lime", steps: 1, shape: { width: 1.7, lips: [0.8, 0] },
     knots: [
       { at: add(quayside, v(0, 0.02, 0.95)), heading: v(0, -0.03, -1) }, { at: add(quayside, v(-0.02, -0.02, -0.25)), heading: v(-0.05, -0.15, -1), up: v(0.05, 1, 0) },
-      k(-6.25, 4.55, -0.35, { heading: v(0, -0.3, -1), up: v(0.55, 0.8, 0), width: 2.4, lips: [0.6, 0.5] }),
+      k(-6.25, 4.55, -0.35, { heading: v(0, -0.3, -1), up: v(0.55, 0.8, 0), width: 2.4, lips: [0.6, 0.7] }),
     ],
     mouldings: [plate({ at: add(quayside, v(0, 0, 0.95)), heading: UP, up: v(0, 0, -1) }, "lime", box(2, 1.1, 0, 0.27), [], 0.16)],
   },
-  { name: "bumpers", color: "lime", steps: 2, shape: { width: 3.1, lips: [0.5, 0.5] }, knots: [k(-6.25, 4.32, -0.75, { heading: v(0, -0.1, -1), up: v(0.62, 0.78, 0) }), k(-5.85, 3.7, -3.75, { heading: v(0.15, -0.1, -1), up: v(0.55, 0.83, 0.1) })] },
+  { name: "bumpers", color: "lime", steps: 2, shape: { width: 3.1, lips: [0.5, 0.8] }, knots: [k(-6.25, 4.32, -0.75, { heading: v(0, -0.1, -1), up: v(0.62, 0.78, 0) }), k(-5.85, 3.7, -3.75, { heading: v(0.15, -0.1, -1), up: v(0.55, 0.83, 0.1) })] },
   { name: "way to the cage", color: "yellow", steps: 1, shape: { width: 1.5, lips: [0.6, 0.6] }, knots: [k(-5.2, 3.2, -5.05, { heading: v(0.9, -0.3, -0.6), up: v(0.2, 0.9, 0.3) }), k(-4.0, 2.75, -5.5, { heading: v(1, -0.08, 0), up: v(0.08, 0.93, 0.36) })] },
 ]);
 
@@ -113,7 +113,7 @@ const rail = course(post.end, [
     name: "rail", color: "purple", steps: 5, shape: { width: 0.62, lips: [0.15, 0.15] },
     knots: [
       k(-0.15, -1.27, 4.7, { heading: v(-0.2, 0, 1), width: 1.1, lips: [0.35, 0.35] }), k(-0.65, -1.3, 5.6, { heading: v(-0.7, 0, 1), width: 0.85, lips: [0.17, 0.17] }), k(-1.6, -1.15, 6.5, { heading: v(-1, 0, 0.45) }), k(-3.5, -1.2, 6.8, { heading: v(-1, 0, -0.45) }),
-      k(-5.5, -1.3, 5.8, { heading: v(-1, 0, -0.95), up: v(0.3, 1, -0.2) }), k(-6.75, -1.5, 4.2, { heading: v(-0.4, 0, -1), up: v(0.7, 0.75, 0), width: 0.9, lips: [0.17, 0.17] }), k(-7.05, -1.6, 3.25, { heading: v(0, 0, -1), up: v(0.87, 0.5, 0), width: 1.4, lips: [0.5, 0.5] }),
+      k(-5.5, -1.3, 5.8, { heading: v(-1, 0, -0.95), up: v(0.3, 1, -0.2) }), k(-6.75, -1.5, 4.2, { heading: v(-0.4, 0, -1), up: v(0.7, 0.75, 0), width: 1.0, lips: [0.17, 0.17] }), k(-7.05, -1.6, 3.25, { heading: v(0, 0, -1), up: v(0.87, 0.5, 0), width: 1.4, lips: [0.5, 0.5] }),
     ],
   },
 ]);
@@ -122,7 +122,7 @@ const rail = course(post.end, [
 
 const holes = brokenFloor({ ...endOf(rail[0]!), at: add(endOf(rail[0]!).at, v(-0.03, -0.02, 0.05)) }, { floor: "yellow", frame: "orange" });
 const beam = course(holes.end, [
-  { name: "bend to the beam", color: "yellow", steps: 1, knots: [k(-6.2, -1.6, -5.0, { heading: v(1, 0, -1), up: v(0.45, 0.9, 0.2), lips: [0.7, 0.5] }), k(-4.0, -1.5, -5.9, { heading: v(1, 0, -0.35) })] },
+  { name: "bend to the beam", color: "yellow", steps: 1, knots: [k(-6.1, -1.6, -5.2, { heading: v(1, 0, -1), up: v(0.45, 0.9, 0.2), lips: [0.7, 0.5] }), k(-4.0, -1.5, -5.9, { heading: v(1, 0, -0.35) })] },
   {
     name: "beam", color: "orange", steps: 3, shape: { width: 0.8, lips: [0, 0], thickness: 0.5 },
     knots: [k(-2.9, -1.5, -6.2, { heading: v(1, 0, -0.18) }), k(0, -1.5, -6.7, { heading: v(1, 0, 0), thickness: 1.9 }), k(2.9, -1.5, -6.2, { heading: v(1, 0, 0.3) }), k(4.0, -1.5, -5.75, { heading: v(1, 0, 0.6), width: 1.4, lips: [0.5, 0.5], thickness: 0.3 })],
@@ -195,7 +195,7 @@ fit("snail", ...[200, 300].map((degrees) => peg(v(3.3 * Math.cos(degrees * DEGRE
   const { place, right } = frame(landing);
   fit("landing", ...[1, -1].map((side) => plate({ at: place(0.62, 0, side * 1.02), heading: UP, up: scale(right, side) }, "purple", box(1.1, 2.0, 0, 0.8), [box(0.55, 0.55, 0, 1.2)], 0.16)));
 }
-fit("bumpers", ...[-0.8, -3].map((z) => peg(v(-6.45, 4.0 + 0.1 * z, z), "lime", v(0, 0, 1), 1)));
+fit("bumpers", ...[-0.8, -3].map((z) => peg(v(-6.64, 3.74 + 0.1 * z, z), "lime", v(0, 0, 1), 1)));
 fit("combination", ...[0.6, 6.4].map((x) => peg(frame(on("combination", 0)).place(x, 0.6, -1.1), "purple", UP, 1)));
 fit("bowl", bar(v(-1.0, 1.05, -2.1), v(-1.0, 2.0, -5.2), v(1, 0, 0), "purple", 0.8, 0.26));
 fit("catcher", ...[1, -1].map((side) => plate({ at: v(-0.1 + side * 1.2, -1.25, -0.6), heading: UP, up: v(side, 0, 0) }, "orange", [[-0.7, -0.2], [0.7, -0.2], [0.5, 1.9], [-0.5, 1.9]], [circle(0, 0.95, 0.3)], 0.2)));

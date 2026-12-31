@@ -52,7 +52,7 @@ export function tippingPlank(on: On, colors: { plank: TrackColor; blocks: TrackC
 
 // ---- The sentry ----
 
-export const SENTRY = { gap: 0.34, axle: -0.72, half: 0.36, width: 1.7, before: 1.7, after: 1.7 };
+export const SENTRY = { gap: 0.3, axle: -0.72, half: 0.36, width: 1.7, before: 1.7, after: 1.7 };
 /** A post that always stays upright, for it hangs by a weight from a pin under the track. It bars the lane until the player leans that far over, and the marble slips by on the low side. */
 export function sentry(on: On, colors: { lane: TrackColor; post: TrackColor }): Piece {
   const { place, ahead, above, right } = frame(on);
@@ -62,7 +62,7 @@ export function sentry(on: On, colors: { lane: TrackColor; post: TrackColor }): 
   const shape = { width, lips: [0.7, 0.7] as const };
   const bracket = (x: number, sign: number) =>
     plate({ at: place(x, 0), heading: above, up: scale(ahead, sign) }, colors.lane, [[-0.7, -0.12], [0.7, -0.12], [0.34, -0.82], [0.16, -0.98], [-0.16, -0.98], [-0.34, -0.82]], [], 0.2);
-  const lanes = [straight(on, 0, before, shape), straight(on, before + gap, before + gap + after, shape, 0, -0.03)];
+  const lanes = [straight(on, 0, before, shape), straight(on, before + gap, before + gap + after, shape, 0, -0.01)];
   const lean = 38 * DEGREE;
   const banked = add(scale(above, Math.cos(lean)), scale(right, -Math.sin(lean)));
   return {
@@ -74,7 +74,7 @@ export function sentry(on: On, colors: { lane: TrackColor; post: TrackColor }): 
       { at: place(middle + 1.5, 0.5, 0.1), up: above },
     ],
     sections: [
-      { name: "sentry", color: colors.lane, steps: 1, stations: lanes[0]!, mouldings: [bracket(before - 0.38, 1), bracket(before + gap + 0.38, -1)] },
+      { name: "sentry", color: colors.lane, steps: 1, stations: lanes[0]!, mouldings: [bracket(before - 0.42, 1), bracket(before + gap + 0.42, -1)] },
       {
         name: "sentry post",
         color: colors.post,
@@ -87,9 +87,9 @@ export function sentry(on: On, colors: { lane: TrackColor; post: TrackColor }): 
         ].map((station) => ({ ...station, at: add(station.at, scale(ahead, 0.1)) })),
         hinge: { at: hinge, axis: ahead, limits: [-0.8, 0.8], drag: 5, axle: { from: 0.1, to: 0.7, light: true } },
         mouldings: [
-          plate({ at: add(hinge, scale(ahead, 0.07)), heading: above, up: ahead }, colors.post, [[-0.2, -0.6], [0.2, -0.6], [0.24, 0.6], [half, 0.95], [half, 1.6], ...arc(0, 1.6, half, 0, 180, 10).slice(1, -1), [-half, 1.6], [-half, 0.95], [-0.24, 0.6]], [], 0.14),
+          plate({ at: add(hinge, scale(ahead, 0.04)), heading: above, up: ahead }, colors.post, [[-0.2, -0.6], [0.2, -0.6], [0.24, 0.6], [half, 0.95], [half, 1.6], ...arc(0, 1.6, half, 0, 180, 10).slice(1, -1), [-half, 1.6], [-half, 0.95], [-0.24, 0.6]], [], 0.08),
           // Two slabs that make the weight as heavy as it has to be.
-          ...[1, -1].map((sign) => plate({ at: add(hinge, scale(ahead, sign * 0.36)), heading: above, up: scale(ahead, sign) }, colors.post, [[-0.55, -1.2], [0.55, -1.2], [0.8, -0.95], [0.8, -0.45], [-0.8, -0.45], [-0.8, -0.95]], [], 0.3)),
+          ...[1, -1].map((sign) => plate({ at: add(hinge, scale(ahead, sign * 0.35)), heading: above, up: scale(ahead, sign) }, colors.post, [[-0.55, -1.2], [0.55, -1.2], [0.8, -0.95], [0.8, -0.45], [-0.8, -0.45], [-0.8, -0.95]], [], 0.3)),
         ],
       },
       { name: "past the sentry", color: colors.lane, steps: 1, stations: lanes[1]! },
@@ -151,7 +151,7 @@ export function combination(on: On, colors: { cage: TrackColor; walls: TrackColo
 
 // ---- The broken floor ----
 
-export const SIEVE = { width: 3.2, first: 1.2, slab: 1.25, neck: 1.35, wide: 1.2, necks: 2 };
+export const SIEVE = { width: 3.2, first: 1.3, slab: 1.45, neck: 1.3, wide: 1.2, necks: 2 };
 /** A board with great holes in it, that leave a bridge on the left and on the right in turn. */
 export function brokenFloor(on: On, colors: { floor: TrackColor; frame: TrackColor }, first: 1 | -1 = 1): Piece {
   const { place, above } = frame(on);

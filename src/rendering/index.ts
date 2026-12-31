@@ -80,7 +80,8 @@ export function createView(track: Track, options: ViewOptions = {}): View {
   let shell = createShell(studio, !!track.ring);
   const trackModel = createTrackModel(track, options.seeThrough);
   mazeBall.add(shell, trackModel.group);
-  if (track.ring) mazeBall.add(createRing(new Color(COLORS[track.ring])));
+  const ring = track.ring ? createRing(new Color(COLORS[track.ring])) : null;
+  if (ring) mazeBall.add(ring.object);
   scene.add(mazeBall);
 
   const marble = createMarble();
@@ -162,9 +163,9 @@ export function createView(track: Track, options: ViewOptions = {}): View {
   }
 
   function reflect() {
-    trackModel.seeThrough.whileSolid(() =>
-      marble.reflect(renderer, scene, studio, [shell, floorShadow.object, confetti.object, ...(companion ? [companion] : [])]),
-    );
+    const draw = () =>
+      marble.reflect(renderer, scene, studio, [shell, floorShadow.object, confetti.object, ...(companion ? [companion] : [])]);
+    trackModel.seeThrough.whileSolid(() => (ring ? ring.whileSolid(draw) : draw()));
   }
 
   return {
@@ -202,6 +203,7 @@ export function createView(track: Track, options: ViewOptions = {}): View {
       marble.move(state.marble);
       companion?.position.copy(state.marble.position);
       trackModel.shadeNear(state.marble.position);
+      ring?.clearNear(state.marble.position);
       mazeBall.updateMatrixWorld();
       trackModel.seeThrough.update({
         eye: camera.position,

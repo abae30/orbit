@@ -141,7 +141,8 @@ const channel: Section = {
       radius: RIM - 0.2 * eased + wave,
       height: 2.7 * eased,
       up: [-Math.sin(lean) * Math.cos(degrees * DEGREE), -Math.sin(lean) * Math.sin(degrees * DEGREE), Math.cos(lean)],
-      lips: [0.35 + 0.5 * eased, 0.35 + 0.5 * eased],
+      // The outer edge stays high where the marble comes down and has to turn.
+      lips: [0.35 + 0.3 * share + 0.4 * eased, 0.35 + 0.5 * eased],
     };
   }),
 };
@@ -152,8 +153,9 @@ const straight: Section = {
   steps: 3,
   stations: [
     channel.stations.at(-1)!,
-    at([6.55, 1.5, 0], [-0.25, -1, 0]),
-    at([5.2, LANE, 0], [-1, 0, 0]),
+    at([6.55, 1.5, 0], [-0.25, -1, 0], UP, { lips: [0.65, 0.35] }),
+    at([5.2, LANE, 0], [-1, 0, 0], UP, { lips: [0.5, 0.35] }),
+    at([4.2, LANE, 0], [-1, 0, 0]),
     at([-3, LANE, 0], [-1, 0, 0]),
   ],
 };
@@ -191,18 +193,18 @@ const chute: Section = {
     startTwo.stations.at(-1)!,
     at([0, -2.9, -0.25], [0, 1, -0.42], UP, { lips: [0.5, 0.5] }),
     at([0, 2.4, -2.95], [0, 1, -0.42], UP, { lips: [0.5, 0.5] }),
-    at([0, 3.9, LOW], [0, 1, 0], UP, { lips: [0.5, 0.5] }),
+    at([0, 3.9, LOW], [0, 1, 0], UP, { lips: [0.6, 0.6] }),
   ],
 };
 const TALL = (UNDER - LOW) / 2;
-const wallOne: Section = { name: "first wall", color: "lime", steps: 2, stations: over(chute.stations.at(-1)!, TALL, -1.2) };
+const wallOne: Section = { name: "first wall", color: "lime", steps: 2, stations: over(chute.stations.at(-1)!, TALL, -1.2, 180, 4, [0.6, 0.6]) };
 const crossing: Section = {
   name: "under the back",
   color: "yellow",
   steps: 2,
   stations: [
     wallOne.stations.at(-1)!,
-    at([-2.6, 2.2, UNDER], [-1, -0.45, 0], DOWN, { lips: [0.4, 0.4] }),
+    at([-2.6, 2.2, UNDER], [-1, -0.45, 0], DOWN, { lips: [0.6, 0.6] }),
     ...around(172, 180, 1, () => ({ radius: RIM, height: UNDER, up: DOWN, lips: [0.4, 0.4] })).slice(0, 1),
   ],
 };
@@ -210,9 +212,10 @@ const underRim: Section = {
   name: "under the rim",
   color: "yellow",
   steps: 5,
-  stations: around(172, 368, 7, () => ({ radius: RIM, height: UNDER, up: DOWN, lips: [0.4, 0.4] })),
+  // It swings out a little where the way back up comes past.
+  stations: around(172, 368, 7, (degrees) => ({ radius: RIM + 0.15 * Math.max(0, 1 - Math.abs(degrees - 312) / 45), height: UNDER, up: DOWN, lips: [0.4, 0.4] })),
 };
-const wallTwo: Section = { name: "second wall", color: "lime", steps: 2, stations: over(underRim.stations.at(-1)!, TALL, -1.2, 180, 4, [0.5, 0.5]) };
+const wallTwo: Section = { name: "second wall", color: "lime", steps: 2, stations: over(underRim.stations.at(-1)!, TALL, 1.2, 180, 4, [0.6, 0.6]) };
 const ramp: Section = {
   name: "way back up",
   color: "orange",
@@ -220,8 +223,8 @@ const ramp: Section = {
   stations: [
     wallTwo.stations.at(-1)!,
     at([5.15, -1.2, -2.6], [-0.25, -1, 0.42], UP, { lips: [0.5, 0.5] }),
-    at([4.2, -3.7, -1.1], [-0.6, -0.8, 0.5], UP, { lips: [0.5, 0.5] }),
-    at([2.81, -4.95, 0.06], [-1, -0.1, 0], UP, { lips: [0.5, 0.5] }),
+    at([3.75, -3.4, -1.15], [-0.65, -0.75, 0.42], UP, { lips: [0.5, 0.5] }),
+    at([2.81, -4.8, 0.06], [-1, -0.1, 0], UP, { lips: [0.5, 0.5] }),
   ],
 };
 
@@ -242,23 +245,40 @@ const DEEP = { lips: [0.85, 0.85] } as const;
 const wall = over(startThree.stations.at(-1)!, 1.7, 0, 90, 2, [0.5, 0.5]);
 const FACE = -2.3;
 const TOWARDS: Three = [0, -1, 0];
+/** Open below at its end, where a stop holds the marble until the ball is turned upright and it drops into the dish. */
 const strap: Section = {
   name: "tall strap",
   color: "lime",
   steps: 4,
   stations: [
     ...wall,
-    at([NOTCHES[2], FACE, 3.2], [0, 0, 1], TOWARDS, DEEP),
-    at([0.2, FACE, 5], [-1, 0, 0], TOWARDS, DEEP),
-    at([-2.6, FACE, 4.7], [-1, 0, -0.25], TOWARDS, DEEP),
+    at([NOTCHES[2], FACE, 3.3], [0, 0, 1], TOWARDS, DEEP),
+    at([0.1, FACE, 5.1], [-1, 0, 0], TOWARDS, DEEP),
+    at([-1.7, FACE, 5], [-1, 0, 0], TOWARDS, DEEP),
+    at([-2.15, FACE, 5], [-1, 0, 0], TOWARDS, { lips: [0, 0.85] }),
+    at([-3.6, FACE, 5], [-1, 0, 0], TOWARDS, { lips: [0, 0.85] }),
+  ],
+  mouldings: [
+    plate({ at: place([-3.58, FACE, 5]), heading: { x: 0, y: 1, z: 0 }, up: { x: 1, y: 0, z: 0 } }, "lime", [[-1, -0.9], [0.2, -0.9], [0.2, 0.9], [-1, 0.9]], [], 0.18),
   ],
 };
+const DISH: Three = [-2.9, -3, 2.7];
 const dish: Section = {
   name: "dish",
   color: "purple",
   steps: 1,
-  stations: [at([-4.1, -2.1, 2.7], [0.1, 1, 0])],
+  stations: [at(DISH, [-1, 0.45, 0])],
   form: { kind: "dish", radius: 1.6, wall: 0.7, gaps: [{ at: 0, wide: 44 }] },
+  supports: [
+    {
+      color: "lime",
+      stations: [
+        at([-1.75, -2.2, -0.1], [0.25, 0.1, 1], [-1, -0.4, 0], { width: 0.8, lips: [0.1, 0.1] }),
+        at([-1.45, -2.1, 1.3], [-0.1, 0, 1], [-1, -0.4, 0], { width: 0.8, lips: [0.1, 0.1] }),
+        at([-2.8, -2.9, 2.42], [-1, -0.4, 0.05], [0, 0, -1], { width: 0.8, lips: [0.1, 0.1] }),
+      ],
+    },
+  ],
 };
 const THIN = { width: 0.42, lips: [0.2, 0.2] } as const;
 const rail: Section = {
@@ -266,21 +286,23 @@ const rail: Section = {
   color: "purple",
   steps: 3,
   stations: [
-    at([-3.95, -0.5, 2.45], [0.1, 1, 0], UP, THIN),
-    at([-2.6, 2.7, 2.4], [0.75, 0.65, 0], UP, THIN),
-    at([0.6, 3.6, 2.3], [1, -0.05, 0], UP, THIN),
+    at([-4.3, -2.37, 2.45], [-1, 0.45, 0], UP, THIN),
+    at([-5.05, -1.1, 2.45], [0, 1, 0], UP, THIN),
+    at([-2.9, 2.9, 2.4], [0.8, 0.6, 0], UP, THIN),
+    at([0.6, 3.7, 2.3], [1, -0.05, 0], UP, THIN),
     at([2.6, 3, 2.2], [0.9, -0.45, 0], UP, THIN),
   ],
 };
+const CUP = { width: 1.9, lips: [0.8, 0.8] } as const;
+const cupEnd = (x: number, y: number, height: number) =>
+  plate({ at: place([x, y, 1.45]), heading: { x: 0, y: 1, z: 0 }, up: place([-0.9, 0.45, 0]) }, "orange", [[-1.1, 0], [1.1, 0], [1.1, height], [-1.1, height]], [], 0.16);
 const finish: Section = {
   name: "finish",
   color: "orange",
   steps: 1,
   finish: true,
-  stations: [
-    at([2.5, 3.05, 1.6], [0.9, -0.45, 0], UP, { width: 1.9, lips: [0.8, 0.8] }),
-    at([4.5, 2.05, 1.6], [0.9, -0.45, 0], UP, { width: 1.9, lips: [0.8, 0.8] }),
-  ],
+  stations: [at([2.5, 3.05, 1.6], [0.9, -0.45, 0], UP, CUP), at([4.5, 2.05, 1.6], [0.9, -0.45, 0], UP, CUP)],
+  mouldings: [cupEnd(2.55, 3.025, 0.68), cupEnd(4.6, 2, 0.95), post(3.75, 2.1, -0.1, 1.5, "lime", 0.9, 0.35, 153)],
 };
 
 // ---- The plate itself, and what holds things to it.
@@ -296,18 +318,55 @@ const teeth: Flat[] = Array.from({ length: 12 }, (_, i) => i).flatMap((i): Flat[
   [2.6 - i * 0.5, LANE + 1.02],
   [2.35 - i * 0.5, LANE + 1.27],
 ]);
+/** A foot that holds up the orange channel, riveted to the plate. */
+const foot = (degrees: number): Moulding[] => {
+  const [x, y] = [6.05 * Math.cos(degrees * DEGREE), 6.05 * Math.sin(degrees * DEGREE)];
+  return [
+    post(x, y, -0.1, 1.97, "orange", 0.7, 0.36, degrees + 90),
+    post(x * 1.03, y * 1.03, -0.1, 0.1, "orange", 2, 0.75, degrees + 90),
+    ...pair(x * 1.03, y * 1.03, 0.1, 1.3, degrees + 90),
+  ];
+};
+/** Where another color is fastened on at the rim: a tab with two rivets, outside the lanes. `up` is 1 on top and -1 beneath. */
+const tab = (degrees: number, color: Moulding["color"], up: 1 | -1): Moulding[] => {
+  const [x, y] = [8.2 * Math.cos(degrees * DEGREE), 8.2 * Math.sin(degrees * DEGREE)];
+  const plane: Plane = up === 1 ? raised(0.12) : { at: { x: 0, y: UNDER - 0.1, z: 0 }, heading: { x: 0, y: 0, z: 1 }, up: { x: 0, y: -1, z: 0 } };
+  const c = (degrees + 90) * DEGREE;
+  const bar = thickened([[x - 0.45 * Math.cos(c), y - 0.45 * Math.sin(c)], [x + 0.45 * Math.cos(c), y + 0.45 * Math.sin(c)]], 0.95);
+  return [
+    plate(plane, color, up === 1 ? bar : bar.map(([across, away]): Flat => [across, -away]), [], up === 1 ? 0.4 : 0.36),
+    ...pair(x * 1.02, y * 1.02, up === 1 ? 0.12 : UNDER - 0.1, 0.8, degrees + 90, { x: 0, y: up, z: 0 }),
+  ];
+};
+/** Goes around the lanes on both faces of the plate at once. */
+const HOOP = 192;
+const hoop = tube(
+  place([(RIM - 0.05) * Math.cos(HOOP * DEGREE), (RIM - 0.05) * Math.sin(HOOP * DEGREE), -0.16]),
+  place([-Math.sin(HOOP * DEGREE), Math.cos(HOOP * DEGREE), 0]),
+  "purple", 1.35, 1.52, 0.5,
+);
 straight.mouldings = [
   plate(raised(-0.02), "yellow", arc(0, 0, 8.05, 0, 360).slice(0, -1), [
-    // Down the middle for the chute.
+    // Down the middle for the chute, and at the right for the way back up.
     thickened([[0, -2.75], [0, -1.6]], 2.3),
-    slot(0, 0, 4.75, 2.3, 303, 338),
+    thickened([[4.75, -1.9], [4.45, -2.7], [3.75, -3.4], [3.3, -3.9]], 2.3),
+    thickened([[1.95, -1.3], [2.75, -1.55]], 1.15),
     // The open back.
-    [...arc(0, 0, 5.9, 22, 158), ...arc(0, 0, 3.2, 142, 38)],
-    slot(0, 0, 5.45, 0.55, 192, 226),
-    [[-3.6, -1.1], [-1.75, -1.1], [-1.75, -2.6], [-2.4, -3.2], [-3.3, -2.7]],
+    [...arc(0, 0, 5.4, 37, 158), ...arc(0, 0, 3.2, 142, 40)],
+    arc(-2.75, -1.15, 0.62, -20, 200).concat([[-2.6, -2]]),
+    slot(0, 0, 7, 1, 35, 55),
+    slot(0, 0, 7, 1, 80, 100),
+    slot(0, 0, 7, 1, 125, 140),
   ]),
   fence(level, "yellow", teeth, 0.3, 0.14),
+  fence(level, "yellow", [...arc(-2.75, -1.15, 0.8, -20, 200), [-2.6, -2.25], ...arc(-2.75, -1.15, 0.8, -20, -20, 1).slice(0, 1)], 0.35),
+  tube(place([4.7, -5.15, -0.1]), level.up, "yellow", 0.3, 0.62, 0.95),
+  hoop,
   ...[35, 145, 205, 335].flatMap(pin),
+  ...[124.2, 65.8].flatMap(foot),
+  ...tab(165, "orange", 1),
+  ...tab(25, "orange", 1),
+  ...tab(11, "lime", -1),
   ...block,
 ];
 
@@ -330,4 +389,3 @@ export const ball: Track = {
 function tipped(): Quat {
   return fromRotationVector({ x: 32 * DEGREE, y: 0, z: 0 });
 }
-void [tube, pair, post];

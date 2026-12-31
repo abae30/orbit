@@ -186,7 +186,7 @@ const strapLane: Section = {
   ],
 };
 const FAR = STRAP + 180;
-const RAIL = { radius: 8.8, y: 2.65, width: 0.42, lips: [0.2, 0.2] as Edges };
+const RAIL = { radius: 8.8, y: 2.53, width: 0.42, lips: [0.2, 0.2] as Edges };
 const strap: Section = {
   name: "tall strap",
   color: "lime",
@@ -205,12 +205,12 @@ const strap: Section = {
       up: mix([outwards(FAR), -1], [UP, 0.45]),
       lips: [0.35, 0.7],
     }),
-    track(around(8.6, 128, RAIL.y), clockwise(128), { up: mix([UP, 1], [outwards(128), -0.15]), width: 1.1, lips: [0.3, 0.6] }),
+    track(around(8.6, 128, RAIL.y + 0.12), clockwise(128), { up: mix([UP, 1], [outwards(128), -0.15]), width: 1.15, lips: [0.35, 0.5] }),
   ]),
   mouldings: fastened(strapLane.stations.at(-1)!, "lime"),
 };
 const railAt = (angle: number, y = RAIL.y) => track(around(RAIL.radius, angle, y), clockwise(angle), RAIL);
-const CUP = vec(3.6, 1.42, 4.9);
+const CUP = vec(3.6, 1.5, 4.9);
 /** Holds the rail up from the plate's edge. */
 const bracket = (angle: number): Moulding[] => {
   const top = around(8.57, angle, RAIL.y - 0.24);
@@ -226,15 +226,17 @@ const rail: Section = {
   steps: 7,
   stations: [
     strap.stations.at(-1)!,
-    railAt(106),
-    railAt(76),
+    // Its lips sink before it narrows, or the marble would wedge between them.
+    { ...railAt(116, RAIL.y + 0.12), width: 0.85 },
+    railAt(86),
+    railAt(66),
     railAt(46),
     railAt(16),
     railAt(-8),
     railAt(-30, 2.4),
     track(vec(6.85, 2.05, 5.25), vec(-0.85, -0.15, 0.5), { width: 0.8, lips: [0.35, 0.3] }),
-    track(vec(5.5, 1.93, 5.35), vec(-1, 0, -0.18), { width: 1.2 }),
-    track(vec(4.75, 1.9, 5.1), vec(-1, 0, -0.3), { width: 1.2 }),
+    track(vec(5.5, 1.97, 5.35), vec(-1, 0, -0.18), { width: 1.2 }),
+    track(vec(4.75, 1.95, 5.1), vec(-1, 0, -0.3), { width: 1.2 }),
   ],
   mouldings: [...bracket(98), ...bracket(42), ...bracket(-10)],
 };
@@ -245,7 +247,7 @@ const ramp: Section = {
   name: "start 3",
   color: "yellow",
   steps: 0,
-  stations: [notch(1.75), notch(1.75, 7.15), track(vec(2.75, 1.74, 5.6), vec(0.6, 0.35, -1), { width: 1.15, lips: [0.4, 0.4] })],
+  stations: [notch(1.75), notch(1.75, 7.15), track(vec(2.75, 1.8, 5.6), vec(0.6, 0.35, -1), { width: 1.15, lips: [0.4, 0.4] })],
 };
 const cup: Section = {
   name: "cup",
@@ -380,17 +382,21 @@ const ground: Moulding[] = [
     tear,
     under,
     toothed,
+    // So that the dish and the prongs show from below.
+    circle(DISH.x, -DISH.z, 1.35),
+    arc(0.05, -5.35, 0.5, 0, 180, 6).concat(arc(0.05, -6.3, 0.5, 180, 360, 6)),
   ]),
+  ...[-1, 1].map((side) => rivet(vec(3.15 * side, -0.02, 7.6), UP)),
   ...[38, 142, 205, 335].map((angle) =>
     plate({ at: around(0, 0, 0.12), heading: outwards(angle), up: UP }, "yellow", box(0, PLATE - 0.12, 9.96, 0.85), [], 0.55),
   ),
 ];
 
 /** Strokes of the numbers on the start block, in a box 0.6 wide and 1 high around the middle. */
-const DIGITS: readonly (readonly Flat[])[] = [
-  [[-0.14, 0.32], [0.04, 0.48], [0.04, -0.5]],
-  [[-0.28, 0.28], [-0.14, 0.46], [0.1, 0.48], [0.27, 0.3], [0.24, 0.06], [-0.3, -0.48], [0.32, -0.48]],
-  [[-0.28, 0.4], [-0.02, 0.5], [0.24, 0.36], [0.22, 0.12], [-0.04, 0.02], [0.26, -0.12], [0.28, -0.36], [0, -0.5], [-0.3, -0.4]],
+const DIGITS: readonly (readonly (readonly Flat[])[])[] = [
+  [[[-0.14, 0.32], [0.04, 0.48], [0.04, -0.5]]],
+  [[...arc(0, 0.22, 0.27, 165, -20, 8), [-0.28, -0.48]], [[-0.28, -0.48], [0.32, -0.48]]],
+  [arc(-0.02, 0.25, 0.25, 150, -90, 9), arc(-0.02, -0.25, 0.26, 90, -150, 9)],
 ];
 const block: Moulding[] = [-1.75, 0, 1.75].flatMap((x, i) => {
   const color: TrackColor = i === 1 ? "purple" : "yellow";
@@ -402,18 +408,14 @@ const block: Moulding[] = [-1.75, 0, 1.75].flatMap((x, i) => {
   return [
     plate(level(0.32), color, [...face, [right, -6.75], [left, -6.75]], [], 1.1),
     plate(top, color, [...face, [right, -7.87], [left, -7.87]], [], 1.2),
-    fence(
-      { ...top, at: vec(x, 1.05, 8.32) },
-      i === 1 ? "yellow" : "purple",
-      DIGITS[i]!.map(([a, b]): Flat => [a * 0.62, b * 0.62]),
-      0.05,
-      0.11,
+    ...DIGITS[i]!.map((stroke) =>
+      fence({ ...top, at: vec(x, 1.05, 8.32) }, i === 1 ? "yellow" : "purple", stroke.map(([a, b]): Flat => [a * 0.62, b * 0.62]), 0.05, 0.1),
     ),
   ];
 });
 
 rimLane.mouldings = [...ground, ...block, hoop(rim(192), 1.0)];
-outer.mouldings = [web(55), web(125), hoop(outer.stations[2]!)];
+outer.mouldings = [web(55), web(125), hoop(outer.stations[2]!), ...fastened(outer.stations[0]!, "orange")];
 middle.mouldings = ends(middle, 0.6, 0);
 inner.mouldings = ends(inner, 0.6, 0);
 finish.mouldings = ends(finish, 0.2, 0.55);

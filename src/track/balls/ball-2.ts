@@ -1,5 +1,5 @@
 import { type Vec3, add, cross, dot, fromRotationVector, length, scale, subtract, unit } from "../../simulation/vector";
-import { type Edges, type Section, type Station, type Track, type TrackColor, restingOn } from "../index";
+import { type Edges, type Section, type Station, type Track, type TrackColor } from "../index";
 import { home } from "../moulded";
 import { type Moulding, type Plane, arc, fence, plate, rivet, tube } from "../mouldings";
 
@@ -131,10 +131,10 @@ const climb: Section = {
         facing(251, -10, 8),
         spot(261, 7.85, -1.08, 67),
         spot(273, 7.8, -0.98, 50),
-        spot(287, 7.75, -0.7, 31),
-        spot(300, 7.72, -0.25, 13, { width: 1.4 }),
-        spot(314, 7.75, 0.08, 0, { width: 1.2 }),
-        spot(RODS.from, 7.75, RODS.y, 0, { heading: onwards(RODS.from), width: 1.2, thickness: 0.36 }),
+        spot(287, 7.75, -0.7, 31, { lips: [0.55, 0.55] }),
+        spot(300, 7.72, -0.25, 13, { width: 1.4, lips: [0.65, 0.7] }),
+        spot(314, 7.75, 0.08, 0, { width: 1.2, lips: [0.65, 0.7] }),
+        spot(RODS.from, 7.75, RODS.y, 0, { heading: onwards(RODS.from), width: 1.2, lips: [0.6, 0.6], thickness: 0.36 }),
       ],
       strap,
     ).slice(1),
@@ -156,7 +156,7 @@ const rods: Section = {
   form: { kind: "rods", apart: 0.8, radius: 0.15 },
   tucked: true,
 };
-const PANEL = { far: 7.4, bottom: 0.1, top: 4.3, towards: 90, width: 3.7 };
+const PANEL = { far: 7.3, bottom: 0.1, top: 4.05, width: 3.7 };
 const wallAt = (z: number, y: number): Place => ({ at: v(PANEL.far, y, z), up: v(-1, 0, 0) });
 const front: Section = {
   name: "front lane",
@@ -165,8 +165,8 @@ const front: Section = {
   stations: [
     ...track(
       [
-        spot(RODS.to, 7.75, RODS.y - 0.04, 0, { heading: onwards(RODS.to), width: 1.7, thickness: 0.36 }),
-        spot(RODS.to + 9, 7.75, 0.09, 4, { heading: onwards(RODS.to + 9) }),
+        spot(RODS.to, 7.75, RODS.y - 0.11, 0, { heading: onwards(RODS.to), width: 1.7, thickness: 0.36 }),
+        spot(RODS.to + 9, 7.75, 0.04, 4, { heading: onwards(RODS.to + 9) }),
         spot(32, 7.75, -0.12, 18),
         spot(50, 7.75, -0.6, 37),
         spot(64, 7.72, -1.05, 57),
@@ -174,7 +174,7 @@ const front: Section = {
         { ...wallAt(0.2, -0.75), heading: v(0, 0.9, -0.42) },
         { ...wallAt(0, PANEL.bottom), heading: UP, width: 1.7, lips: [0.5, 0.5] },
       ],
-      { width: 1.5, lips: [0.65, 0.65] },
+      { width: 1.5, lips: [0.85, 0.85] },
     ),
   ],
 };
@@ -183,7 +183,7 @@ const front: Section = {
 
 export const SHELVES = [
   { y: 1.42, from: "back" },
-  { y: 2.86, from: "front" },
+  { y: 2.8, from: "front" },
 ] as const;
 const panel: Section = {
   name: "wall of shelves",
@@ -195,7 +195,7 @@ const panel: Section = {
       [
         { ...wallAt(0, PANEL.bottom), heading: UP },
         { ...wallAt(0, PANEL.bottom + 0.65), heading: UP, width: PANEL.width },
-        { ...wallAt(0, PANEL.top - 0.65), heading: UP, width: PANEL.width },
+        { ...wallAt(0, PANEL.top - 0.55), heading: UP, width: PANEL.width },
         { ...wallAt(0, PANEL.top), heading: UP, width: 1.7 },
       ],
       { width: PANEL.width, lips: [0.6, 0.6] },
@@ -204,7 +204,7 @@ const panel: Section = {
   mouldings: [
     // Ribs on its back.
     ...[-1.2, 0, 1.2].map((z) => bar(v(PANEL.far + 0.36, PANEL.bottom + 0.55, z), v(PANEL.far + 0.36, PANEL.top - 0.55, z), "yellow", v(0, 0, 1), 0.18, 0.26)),
-    ...[1.42, 2.86].map((y) => bar(v(PANEL.far + 0.36, y, -1.8), v(PANEL.far + 0.36, y, 1.8), "yellow", UP, 0.18, 0.26)),
+    ...[1.42, 2.8].map((y) => bar(v(PANEL.far + 0.36, y, -1.8), v(PANEL.far + 0.36, y, 1.8), "yellow", UP, 0.18, 0.26)),
     ...SHELVES.map(({ y, from }) => {
     // Drawn from behind the marble going up: x is towards the front.
     const side = from === "front" ? 1 : -1;
@@ -226,16 +226,17 @@ const waves: Section = {
     ...track(
       [
         { ...wallAt(0, PANEL.top), heading: UP },
-        { at: v(7.15, 5.05, -0.75), up: v(-1, -0.15, 0) , width: 1.5 },
-        spot(108, 6.8, 5.2, 78),
+        { at: v(7.22, 4.85, -0.35), up: v(-1, 0, 0), width: 1.5 },
+        { at: v(6.95, 5.18, -1.2), up: v(-1, 0, 0.1) },
+        spot(113, 6.5, 5.02, 76),
         ...steps(0, 1, WAVES.count * 8).map((t) => {
-          const swell = 0.15 * Math.sin(t * WAVES.count * 2 * Math.PI);
+          const swell = 0.12 * Math.sin(t * WAVES.count * 2 * Math.PI);
           const lean = 60;
-          return spot(mix(WAVES.from, WAVES.to, t), 6.55 - swell * sin(lean), 4.8 + swell * cos(lean), lean, { lips: [0.55, 0.75 + swell * 1.7] });
+          return spot(mix(WAVES.from, WAVES.to, t), 6.32 - swell * sin(lean), 4.62 + swell * cos(lean), lean, { lips: [0.6, 0.6 + swell * 2.1] });
         }),
-        spot(280, 6.6, 4.7, 56),
+        spot(280, 6.4, 4.55, 56),
       ],
-      { width: 1.5, lips: [0.65, 0.65] },
+      { width: 1.5, lips: [0.85, 0.85] },
     ).slice(1),
   ],
 };
@@ -259,7 +260,7 @@ const top: Section = {
   stations: [
     waves.stations.at(-1)!,
     ...track(
-      [spot(280, 6.6, 4.7, 56), spot(300, 6.9, 4.4, 52), spot(320, 7.3, 3.7, 62), spot(338, 7.5, 3.25, 85), over(28), over(41), over(55), over(70), over(84), over(OVER.from), ...[126, 156, 186, 216, 244].map((degrees) => hooked(degrees)), hooked(268, { heading: add(e1, v(0, -0.12, 0)) })],
+      [spot(280, 6.4, 4.55, 56), spot(300, 6.72, 4.25, 54), spot(320, 7.12, 3.6, 65), spot(338, 7.4, 3.2, 86), over(28), over(41), over(55), over(70), over(84), over(OVER.from), ...[126, 156, 186, 216, 244].map((degrees) => hooked(degrees)), hooked(268, { heading: add(e1, v(0, -0.12, 0)) })],
       { width: 1.4, lips: [0.5, 0.5] },
     ).slice(1),
   ],
@@ -363,6 +364,14 @@ const finish: Section = {
 const beneath = (y: number): Plane => ({ at: v(0, y, 0), heading: v(0, 0, 1), up: v(0, -1, 0) });
 /** On that plane, x is right and y towards the front, so directions run backwards from there. */
 const rib = (color: TrackColor, y: number, radius: number, from: number, to: number, deep = 0.22) => fence(beneath(y), color, arc(0, 0, radius, 90 - from, 90 - to), deep, 0.18);
+/** Shallow ribs across the back of some track, at some of its stations. */
+const ribbed = ({ color, stations }: Section, ...which: number[]): Moulding[] =>
+  which.map((i) => {
+    const { at, up, heading, width } = stations[i]!;
+    const side = scale(unit(cross(heading, up)), width / 2 + 0.13);
+    const under = add(at, scale(up, -0.34));
+    return bar(subtract(under, side), add(under, side), color, unit(heading), 0.2, 0.18);
+  });
 /** A hoop that the track runs through. */
 const hoop = ({ at, up, heading }: Station, color: TrackColor, inner = 1): Moulding => tube(sum(at, scale(up, 0.42), scale(heading, -0.25)), heading, color, inner, inner + 0.18, 0.5, 40);
 
@@ -377,21 +386,22 @@ bed.mouldings = [
   pin(124, 6.2, FLOOR - 0.05, "yellow"), pin(212, 6.2, FLOOR - 0.05, "yellow")];
 
 export const ball: Track = {
-  start: restingOn(start.hollow),
+  // Where it comes to rest with the ball tipped towards the player.
+  start: v(0, -5.625, 7.306),
   opening: fromRotationVector(v(24 * DEGREE, 0, 0)),
   ring: "purple",
   sections: [
     ...start.sections,
     bed,
-    { ...climb, mouldings: [...riveted(climb.stations[0]!), hoop(climb.stations[3]!, "purple")] },
+    { ...climb, mouldings: [...riveted(climb.stations[0]!), hoop(climb.stations[3]!, "purple"), ...ribbed(climb, 4, 5, 7, 8, 9, 10)] },
     rods,
-    front,
-    panel,
-    { ...waves, mouldings: riveted(waves.stations[1]!) },
-    { ...top, mouldings: [...riveted(top.stations[0]!), hoop(top.stations[3]!, "purple")] },
+    { ...front, mouldings: ribbed(front, 1, 2, 3, 4) },
+    { ...panel, mouldings: [...panel.mouldings!, ...riveted(panel.stations[0]!, 0.25)] },
+    { ...waves, mouldings: [...riveted(waves.stations[1]!, 0.1), ...ribbed(waves, 4, 8, 12, 16, 20, 24, 28, 32)] },
+    { ...top, mouldings: [...riveted(top.stations[0]!), hoop(top.stations[3]!, "purple"), ...ribbed(top, 2, 4, 5, 6, 7, 8, 9, 10, 11)] },
     corkscrew,
     ...cups,
-    lowest,
+    { ...lowest, mouldings: ribbed(lowest, 1, 2, 3, 4) },
     finish,
   ],
 };

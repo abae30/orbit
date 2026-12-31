@@ -5,6 +5,7 @@ import { type Flat, type Moulding, arc, circle, fence, plate } from "../moulding
 import { DEGREE, LIPS, type Three, at, bar, curl, flat, lane, last, pane, peg, place, strip } from "./ball-3-kit";
 import { swingDoor, turnstile } from "./ball-4-machines";
 import { type Cliff, type Face, HALF, apart, bank, by, cliff, drawing, facing, fenceOn, onFace, slab, spotOn, stop, turned, wayOn } from "./ball-9-cliffs";
+import { arm, between, strut, pin, rivetsOn, standoff, strata, tab } from "./ball-9-holds";
 import { BARRIER, barrier, ladderRungs, swayBridge } from "./ball-9-parts";
 
 export const name = "Cliffs";
@@ -15,7 +16,7 @@ export const name = "Cliffs";
  *
  * Places are given from above: x to the right, y away from the player, and height.
  */
-const LEFT = cliff([-3.3, 0, 0], [Math.sin(8 * DEGREE), Math.cos(8 * DEGREE), 0], [-1, 0, 0], 15);
+const LEFT = cliff([-3.7, 0, 0], [Math.sin(8 * DEGREE), Math.cos(8 * DEGREE), 0], [-1, 0, 0], 15);
 const RIGHT = cliff([3.5, 0, 0], [-Math.sin(12 * DEGREE), Math.cos(12 * DEGREE), 0], [-1, 0, 0], 10);
 const BACK = cliff([0, 4.7, 0], [Math.cos(5 * DEGREE), -Math.sin(5 * DEGREE), 0], [0, 1, 0], 10);
 const [leftIn, leftOut] = [onFace(LEFT, 1), onFace(LEFT, -1)];
@@ -71,29 +72,40 @@ const besideMaze = turned(leftIn(MAZE.to, MAZE.v - 0.85, 1, 0, { lift: OFF, ...L
 const besideTop = { ...last({ stations: besideMaze }), at: by(last({ stations: besideMaze }), BROW.v - MAZE.v + 0.85 - 2 * BROW.turn, 0, 0) };
 const aboveMaze = turned(besideTop, BROW.turn, 90);
 const overBrow: Section = lane("over the brow", "lime", 2, [leftIn(MAZE.to, MAZE.v - 0.85, 1, 0, { lift: OFF }), ...besideMaze, besideTop, ...aboveMaze]);
-/** Where the marble goes from a face to a ledge along it, both lanes are there: it lies in the corner between them while the ball is turned. */
-const corner = (name: string, it: Cliff, face: Face, lift: number, wall: Station, u: number, v: number, way: 1 | -1, ends: readonly Station[]): { wall: Section; floor: Section; way: { at: Vec3; hold: Vec3 }[] } => {
-  const along = onFace(it, face);
+/**
+ * Where the marble goes from a face to a ledge along it, both lanes are there: it lies in the
+ * corner between them while the ball is turned. They climb by `grade` for each centimetre.
+ */
+const corner = (name: string, it: Cliff, face: Face, { lift = 0, grade = 0, u, v, way }: { lift?: number; grade?: number; u: number; v: number; way: 1 | -1 }, wall: Station, ends: readonly Station[]): { wall: Section; floor: Section; way: { at: Vec3; hold: Vec3 }[] } => {
   const off = HALF + 0.02 + lift;
-  const low = ledge(it, face);
-  const bare = { ...LIPS(0), lips: [0, 0.6] as const };
-  const floor = lane(`${name} ledge`, "lime", 2, [low(u + way * 0.3, v - 0.78, off + 0.76, way, 0, { lips: [0.8, 0] }), low(u + way * 1.9, v - 0.78, off + 0.76, way, 0, { lips: [0.8, 0] }), low(u + way * 2.5, v - 0.78, off + 0.76, way, 0, { lips: [0.85, 0.9] }), ...ends]);
+  const along = (on: number, extra: Parameters<typeof leftIn>[4]) => onFace(it, face)(u + way * on, v + grade * on, way, grade, { lift, ...extra });
+  const low = (on: number, lips: readonly [number, number]) => ledge(it, face)(u + way * on, v - 0.78 + grade * on, off + 0.76, way, grade, { lips });
+  const floor = lane(`${name} ledge`, "lime", 2, [low(0.3, [0.8, 0]), low(1.9, [0.8, 0]), low(2.5, [0.85, 0.9]), ...ends]);
   floor.mouldings = [stop({ ...floor.stations[0]!, heading: scale(floor.stations[0]!.heading, -1), width: 1.2 }, 0, 0.24, "lime")];
   return {
-    wall: lane(`${name} corner`, "lime", 1, [wall, along(u, v, way, 0, { lift, ...LIPS(0.6) }), along(u + way * 0.35, v, way, 0, { lift, ...bare }), along(u + way * 2.2, v, way, 0, { lift, ...bare })]),
+    wall: lane(`${name} corner`, "lime", 1, [wall, along(0, LIPS(0.6)), along(0.35, { lips: [0, 0.6] }), along(2.2, { lips: [0, 0.6] })]),
     floor,
-    way: [{ at: wall.at, hold: facing(it, face) }, { at: spotOn(it, face, u + way * 1.2, v, off), hold: facing(it, face) }, { at: spotOn(it, face, u + way * 1.3, v - 0.78, off + 0.5), hold: UP }],
+    way: [{ at: wall.at, hold: facing(it, face) }, { at: spotOn(it, face, u + way * 1.2, v + grade * 1.2, off), hold: facing(it, face) }, { at: spotOn(it, face, u + way * 1.3, v - 0.78 + grade * 1.3, off + 0.5), hold: UP }],
   };
 };
-const browCorner = corner("brow", LEFT, 1, OFF, last(overBrow), 2.5, BROW.v, -1, [outside(-3.0, 4.6, 1.15, -1, -0.35, LIPS(0.7))]);
-const upper: Section = lane("upper ledge", "yellow", 1, [last(browCorner.floor), outside(-4.1, 4.0, 1.15, -1, -0.3, LIPS(0.7))]);
-const TREAD = { long: 1.45, drop: 0.5, count: 5, from: -5.2, v: 0.9 };
+const browCorner = corner("brow", LEFT, 1, { lift: OFF, u: 2.5, v: BROW.v, way: -1 }, last(overBrow), [
+  { ...ledge(LEFT, 1)(-1.4, 4.98, 0.25, -1, 0, LIPS(0.8)), heading: unit(wayOn(LEFT, 1, -1, -0.32, -1)) },
+  outside(-2.95, 4.15, 1.15, -1, -0.36, LIPS(0.8)),
+]);
+const upper: Section = lane("upper ledge", "yellow", 1, [last(browCorner.floor), outside(-4.1, 3.3, 1.15, -1, 0, LIPS(0.8))]);
+const TREAD = { long: 1.45, drop: 0.62, count: 5, from: -5.2, v: 1.5 };
 const stairs: Section[] = Array.from({ length: TREAD.count }, (_, i): Section => {
   const [from, v] = [TREAD.from + i * TREAD.long, TREAD.v - i * TREAD.drop];
-  const shape = { width: 1.5, lips: [0.9, 0.7] as const, thickness: TREAD.drop + 0.04 };
+  const shape = { width: 1.5, lips: [1.1, 0.7] as const, thickness: TREAD.drop + 0.04 };
   return lane(`stair ${i + 1}`, "orange", i % 2 ? 0 : 1, [outside(from - (i ? 0.3 : 0), v, 1.15, 1, 0, shape), outside(from + TREAD.long, v, 1.15, 1, 0, shape)], { tucked: i > 0 });
 });
-stairs[0]!.mouldings = [stop({ ...stairs[0]!.stations[0]!, heading: scale(stairs[0]!.stations[0]!.heading, -1) }, 0, 3, "orange")];
+stairs[0]!.mouldings = [stop({ ...stairs[0]!.stations[0]!, heading: scale(stairs[0]!.stations[0]!.heading, -1) }, 0, 2.6, "orange")];
+/** A handrail on the open side of them. */
+const rail = (u: number, above: number) => spotOn(LEFT, -1, u, TREAD.v - ((u - TREAD.from) / TREAD.long - 0.5) * TREAD.drop + above, 2.02);
+stairs[1]!.mouldings = [
+  strut(rail(TREAD.from - 0.1, 1.3), rail(TREAD.from + 5 * TREAD.long, 1.3), facing(LEFT, -1), "purple", 0.36, 0.22),
+  ...[0.7, 2.2, 3.7, 4.8].map((i) => strut(rail(TREAD.from + i * TREAD.long, 0.2), rail(TREAD.from + i * TREAD.long, 1.35), facing(LEFT, -1), "purple", 0.36, 0.2)),
+];
 
 // ---- Around the corner to the back of the yellow cliff.
 
@@ -145,9 +157,9 @@ const DOOR = { u: -0.6, v: 4.1 };
 const across: Section = lane("across the yellow cliff", "lime", 4, [
   last(pits),
   backOut(-4.5, 1.15, 0.15, 1, LIPS(0.6)),
-  backOut(-3.0, 2.8, 1, 0.45, LIPS(0.6)),
-  backOut(DOOR.u, DOOR.v, 1, 0.5, LIPS(0.6)),
-  backOut(1.2, 5.2, 1, 0.15, LIPS(0.6)),
+  backOut(-3.0, 2.75, 1, 0.5, LIPS(0.6)),
+  backOut(DOOR.u, DOOR.v, 1, 0.55, LIPS(0.5)),
+  backOut(1.2, 5.28, 1, 0.3, LIPS(0.6)),
 ]);
 const door = swingDoor(across.stations[3]!, { portal: "purple", door: "orange" });
 across.flaps = [door.door];
@@ -155,23 +167,24 @@ across.mouldings = [door.portal];
 
 // ---- Over the top of it and across the swaying bridge.
 
-const BRIDGE = { x: 1.6, from: 2.0, to: -1.7, height: 6.3 };
-const topCorner = corner("top", BACK, -1, 0, last(across), 1.5, 5.25, 1, [
-  at([5.0, 4.8, 4.85], [0, -1, 0.24], [0, 0, 1], LIPS(0.7)),
-  at([3.4, 3.4, 5.5], [-0.95, -0.2, 0.24], [0, 0, 1], LIPS(0.7)),
-  at([BRIDGE.x, BRIDGE.from, BRIDGE.height + 0.05], [0, -1, 0], [0, 0, 1], LIPS(0.6)),
+const BRIDGE = { x: 1.6, from: 2.0, to: -1.7, height: 6.25, climb: 0.04 };
+const CLIMB = 0.19;
+const topCorner = corner("top", BACK, -1, { grade: CLIMB, u: 1.5, v: 5.35, way: 1 }, last(across), [
+  at([5.0, 4.8, 5.3], [0, -1, CLIMB], [0, 0, 1], LIPS(0.8)),
+  at([3.4, 3.4, 5.82], [-1, -0.2, CLIMB], [0, 0, 1], LIPS(0.8)),
+  at([BRIDGE.x, BRIDGE.from, BRIDGE.height + 0.05], [0, -1, 0.1], [0, 0, 1], LIPS(0.6)),
 ]);
-const sway = swayBridge(at([BRIDGE.x, BRIDGE.from, BRIDGE.height], [0, -1, 0], [0, 0, 1]), BRIDGE.from - BRIDGE.to, { bridge: "purple", posts: "lime" });
+const sway = swayBridge(at([BRIDGE.x, BRIDGE.from, BRIDGE.height], [0, -1, BRIDGE.climb], [0, BRIDGE.climb, 1]), BRIDGE.from - BRIDGE.to, { bridge: "purple", posts: "lime" });
 const RAIL = { width: 0.42, ...LIPS(0.2) };
 const thinRail: Section = lane("thin rail", "orange", 4, [
-  at([BRIDGE.x, BRIDGE.to, BRIDGE.height - 0.08], [0, -1, 0], [0, 0, 1], LIPS(0.6)),
-  at([1.75, -2.8, 6.1], [0.3, -1, -0.15], [0, 0, 1], LIPS(0.5)),
-  at([2.8, -4.2, 5.75], [0.85, -0.6, -0.25], [0, 0, 1], { width: 1.1, ...LIPS(0.4) }),
-  at([4.6, -4.8, 5.15], [1, 0.2, -0.32], [0, 0, 1], RAIL),
-  at([6.1, -3.5, 4.45], [0.5, 0.85, -0.36], [0, 0, 1], RAIL),
-  at([6.85, -1.8, 3.75], [0.25, 1, -0.38], [0, 0, 1], RAIL),
-  at([7.15, -0.1, 3.05], [0.05, 1, -0.38], [0, 0, 1], LIPS(0.6)),
-  at([7.0, 1.9, 2.4], [-0.15, 1, -0.2], [0, 0, 1], LIPS(0.8)),
+  at([BRIDGE.x, BRIDGE.to, BRIDGE.height + 0.06], [0, -1, 0], [0, 0, 1], LIPS(0.6)),
+  at([1.75, -2.8, 6.3], [0.3, -1, -0.05], [0, 0, 1], LIPS(0.5)),
+  at([2.8, -4.0, 6.15], [0.85, -0.6, -0.15], [0, 0, 1], { width: 1.1, ...LIPS(0.4) }),
+  at([4.3, -4.4, 5.75], [1, 0.2, -0.28], [0, 0, 1], RAIL),
+  at([5.75, -3.3, 5.15], [0.5, 0.85, -0.36], [0, 0, 1], RAIL),
+  at([6.6, -1.7, 4.45], [0.25, 1, -0.4], [0, 0, 1], RAIL),
+  at([7.0, 0, 3.7], [0.05, 1, -0.4], [0, 0, 1], LIPS(0.6)),
+  at([7.0, 1.9, 3.0], [-0.1, 1, -0.32], [0, 0, 1], LIPS(0.8)),
 ]);
 
 // ---- The outside of the right cliff: past the barrier, up between the pegs and through the keyhole.
@@ -270,9 +283,14 @@ const DROP = { u: -0.95, v: 0.45 };
 const drop = backIn(DROP.u, DROP.v, 0, -1, LIPS(0.6));
 const offBack = curl(drop, 1.7, 80);
 const cupFrom = offBack.at(-1)!;
-const CUP = { width: 1.7, ...LIPS(0.8) };
+const CUP = { width: 1.7, ...LIPS(1.1) };
 const finish: Section = lane("finish", "purple", 1, [cupFrom, { ...cupFrom, at: by(cupFrom, 0.8, 0, -0.1), ...CUP }, { ...cupFrom, at: by(cupFrom, 2.6, 0, -0.1), ...CUP }], { finish: true });
-finish.mouldings = [stop(last(finish), 0, 0.85, "purple")];
+/** A roof over it, or a marble that falls from above might land in it. */
+const hood = plate({ at: by(cupFrom, 0.75, 0, 1.45), heading: cupFrom.heading, up: cupFrom.up }, "purple", box(-1.06, 1.06, 0, 2), [slot(-0.45, 0.45, 1.55), slot(0.45, 0.45, 1.55)], 0.2);
+const hoodSides = [-1, 1].map((side) => plate({ at: by(cupFrom, 0.75, side * 0.97 + 0.09, 0), heading: cupFrom.up, up: unit(cross(cupFrom.heading, cupFrom.up)) }, "purple", [[-2, 0.2], [0, 0.2], [0, 1.4], [-2, 1.4]], [], 0.18));
+/** Straps over the lane to it, for the same reason. */
+const straps = offBack.map((it) => plate({ at: by(it, -0.25, 0, 0), heading: it.up, up: it.heading }, "purple", [[-1.02, 0.1], [-0.84, 0.1], [-0.84, 1.2], [-0.6, 1.4], [0.6, 1.4], [0.84, 1.2], [0.84, 0.1], [1.02, 0.1], [1.02, 1.3], [0.7, 1.6], [-0.7, 1.6], [-1.02, 1.3]], [], 0.5));
+finish.mouldings = [...straps, stop(last(finish), 0, 1.4, "purple"), hood, ...hoodSides];
 const offCliff: Section = lane("off the yellow cliff", "lime", 2, [mill.exit, drop, ...offBack]);
 
 // ---- The cliffs.
@@ -280,7 +298,7 @@ const offCliff: Section = lane("off the yellow cliff", "lime", 2, [mill.exit, dr
 const pitHoles = HOLES.map(([on, side]) => circle(...onPits(on, side * 0.95), 0.72));
 const slots = (it: readonly (readonly [u: number, v: number, du: number, dv: number])[], wide = 0.6): Flat[][] => it.map(([u, v, du, dv]) => strip([[u, v], [u + du, v + dv]], wide));
 const cliffs: Moulding[] = [
-  slab(LEFT, "orange", broken([[-7.6, -3.6], [-5.6, -6], [-3, -7.4], [-0.8, -8], [-0.5, -5.9], [2.4, -5.6], [2, -3], [2.7, -1], [2.8, 0.6], [4.6, 1.2], [5.2, 3], [4.6, 4.6], [2.6, 4.6], [2.3, 3.9], [-0.4, 4.4], [-2.4, 3.9], [-4.6, 3.6], [-6, 5], [-5.9, 1.6], [-7.2, -0.6]]), [
+  slab(LEFT, "orange", broken([[-7.6, -3.6], [-5.6, -6], [-3, -7.4], [-0.8, -8], [-0.5, -5.9], [2.4, -5.6], [2.2, -3.9], [3.9, -3.75], [3.9, -1], [2.8, 0.2], [4.6, 1.2], [5.2, 3], [4.6, 4.6], [2.9, 4.8], [2.6, 6.5], [1.1, 6.7], [0.7, 5], [-0.4, 4.4], [-2.4, 3.9], [-4.6, 3.6], [-6, 5], [-5.9, 1.6], [-7.2, -0.6]]), [
     ...slots([[-2.6, -5.4, 1.5, -0.3], [-2.4, 0.9, 2.6, 0.3], [-2.2, -0.9, 3, 0.35], [-3.2, -2.4, 1.6, 0.2], [0.2, -2.3, 1, 0.2]]),
   ]),
   slab(RIGHT, "lime", broken([[-5.2, -6], [-3, -5.6], [-1, -8], [2.2, -7.2], [2.6, -3.4], [3.2, 0], [2.6, 3], [2.4, 4.4], [1.2, 5.2], [-1, 5.5], [-2.6, 5.2], [-3, 6.4], [-4.6, 5.3], [-6.4, 3.6], [-6.9, 0], [-6.6, -2.6]]), [
@@ -288,7 +306,7 @@ const cliffs: Moulding[] = [
     // The chimney shows through these.
     ...slots([[-2.1, -0.9, 0, 2.6], [-1.25, -1.5, 0, 2.8], [-0.4, -0.9, 0, 2.6], [1.1, -5.6, 0.2, 2], [0.9, 1.4, 0.8, 3.6], [-0.4, -6.2, 0.3, 1]]),
   ]),
-  slab(BACK, "yellow", broken([[-1.3, -5.6], [-0.6, -7.5], [2.6, -7], [4.4, -5.6], [5.4, -3.4], [5, -1.8], [6.8, -0.6], [6.6, 2.4], [5, 3], [4.6, 4], [1, 4.2], [0.3, 5], [-0.6, 5.4], [-1.6, 5.2], [-2.6, 5.6], [-5, 4], [-5.2, 2.4], [-6.4, 1.6], [-6, -0.8], [-4.8, -1.4], [-4.7, -3.4], [-1.3, -3.6]]), [
+  slab(BACK, "yellow", broken([[-1.3, -5.6], [-0.6, -7.5], [2.6, -7], [4.4, -5.6], [5.4, -3.4], [5, -1.8], [6.8, -0.6], [6.6, 2.4], [5, 3], [4.6, 4], [4, 3.9], [3.5, 4.2], [3.3, 5.7], [0.4, 5.9], [-0.6, 5.4], [-1.6, 5.2], [-2.6, 5.6], [-5, 4], [-5.2, 2.4], [-6.4, 1.6], [-6, -0.8], [-4.8, -1.4], [-4.7, -3.4], [-1.3, -3.6]]), [
     ...pitHoles, ...slots([[2.6, -3.6, 1.4, 0.9], [2.4, -2, 1.6, 1], [2.6, -0.4, 2, 1.2], [3.1, 1.2, 2, 1], [-1.5, 1.9, 0.02, 0.02]]),
   ]),
 ];
@@ -306,7 +324,27 @@ function broken(outline: readonly Flat[]): Flat[] {
     return [from, spot(a, 0), spot(a + 0.03, 1), spot(b, 1), spot(b + 0.03, 0)];
   });
 }
-maze.mouldings = [...maze.mouldings, ...cliffs];
+const holds: Moulding[] = [
+  // The board of the maze, the ladder to it and the lane beside it stand off the cliff.
+  ...[[-3, 2.4], [-3, 4.4], [0, 3.4], [2.3, 2.4], [2.3, 4.4], [3.9, 3.6]].map(([u, v]) => standoff(LEFT, 1, u!, v!, OFF - 0.02, "orange")),
+  standoff(LEFT, 1, LADDER.u, 1.2, OFF - 0.02, "orange"), standoff(LEFT, 1, 1.8, BROW.v, OFF - 0.02, "orange"),
+  arm(LEFT, -1, -3.7, 3.3, 1.2, "yellow"), ...[-4.4, -1.6, 1.3].map((u) => arm(LEFT, -1, u, TREAD.v - TREAD.drop * Math.floor((u - TREAD.from) / TREAD.long), 1.2, "orange", 0.6)),
+  ...[2.6, -0.8, -2.2].map((u) => arm(LEFT, -1, u, WALK.v - 0.05, 1.4, "yellow", 0.3)),
+  ...[-3.4, -0.6, 1.6].map((u) => arm(LEFT, -1, u, LOW - 0.05, 1.1, "purple", 0.3)), arm(BACK, -1, -2, LOW - 0.1, 1.1, "purple", 0.3),
+  between([4.9, 5.35, 3.6], [4.95, 4.9, 4.7], [1, 0, 0], "yellow"),
+  between([2.7, 0.9, 4.7], [2.75, 2.2, 6.0], [1, 0, 0], "lime", 0.5), between([2.65, -2.85, 4.6], [1.8, -2.85, 5.95], [0, 1, 0], "lime"),
+  pin(place([5.75, -3.3, 5.0]), "orange"), pin(place([7.0, 0, 3.55]), "orange"),
+  arm(RIGHT, -1, -0.8, -4.78, 1.1, "yellow", 0.3),
+  between([-1.1, 4.4, -1.0], [-1.1, 2.4, -1.1], [0, 0, 1], "purple"),
+  tab(LEFT, -78, 6.2, "orange"), tab(LEFT, 158, 6.8, "orange"), tab(RIGHT, -104, 6.6, "lime"), between([2.95, 3.0, 0.4], [3.0, 4.7, 0.4], [0, 0, 1], "lime", 0.9),
+  tab(RIGHT, 150, 6.6, "lime"), tab(BACK, -68, 6.8, "yellow"), tab(BACK, 12, 6, "yellow"), tab(BACK, 176, 5.6, "yellow"),
+  ...strata(BACK, -1, "yellow", [[[1.6, -5.6], [3.6, -4.6]], [[2.6, 2.6], [4.4, 3.1]], [[-3.6, -2.4], [-2.4, -3.1]]]),
+  ...strata(RIGHT, 1, "lime", [[[-3.6, -5.2], [-1.2, -6.4]], [[-2.4, -4.8], [0.4, -5.9]], [[-2.8, 2.9], [-3.4, -0.6]], [[2.0, -2], [2.4, 1.2]]]),
+  ...strata(LEFT, -1, "orange", [[[1.4, 2.6], [4, 3.2]], [[-0.4, 1.9], [2.2, 2.2]], [[-6.6, -2.2], [-5.6, -4.4]]]),
+  ...strata(RIGHT, -1, "lime", [[[-5.8, -2], [-3.4, -3]], [[-5.8, -0.4], [-3.4, -1]], [[-5.6, 1.4], [-3.4, 1.2]]]),
+  ...rivetsOn(LEFT, -1, [[-6.4, 0], [4.5, 2.2]]), ...rivetsOn(RIGHT, 1, [[2.3, 3.6], [1.2, -6.6]]), ...rivetsOn(BACK, 1, [[5.8, 1.6], [4.6, -3]]), ...rivetsOn(BACK, -1, [[6, 0.4], [1.8, -6.4]]),
+];
+maze.mouldings = [...maze.mouldings, ...cliffs, ...holds];
 
 const TIP = 24;
 function heldAt(azimuth: number, turned: number): Quat {

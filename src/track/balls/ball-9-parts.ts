@@ -57,7 +57,7 @@ export function swayBridge(from: Station, long: number, colors: { bridge: TrackC
   };
 }
 
-export const BARRIER = { long: 3.3, at: 1.75, width: 1.7, axle: 1.1, opens: 78 };
+export const BARRIER = { long: 3.3, at: 1.75, width: 1.7, axle: 1.1, opens: 52 };
 /**
  * A barrier as at a railway crossing, but one that swings up by itself when the lane is tipped to
  * its right: a weight outside the left lip helps it. The marble cannot push it open. It has to
@@ -66,28 +66,28 @@ export const BARRIER = { long: 3.3, at: 1.75, width: 1.7, axle: 1.1, opens: 78 }
 export function barrier(from: Station, colors: { lane: TrackColor; bar: TrackColor }): { sections: Section[]; end: Station } {
   const { long, at: on, width, axle, opens } = BARRIER;
   const [ahead, up] = [unit(from.heading), unit(from.up)];
-  const lane = (far: number, extra: Partial<Station> = {}): Station => ({ ...from, at: by(from, far, 0, 0), width, lips: [0.95, 0.75], ...extra });
+  const lane = (far: number, extra: Partial<Station> = {}): Station => ({ ...from, at: by(from, far, 0, 0), width, lips: [0.72, 0.65], ...extra });
   const left = -(width / 2 + 0.08);
   const hinge = by(from, on, left, axle);
   /** To draw on across the lane, from the axle to the right and up, for something so thick. */
   const across = (far: number, thickness: number) => ({ at: by(from, far - thickness / 2, left, axle), heading: up, up: scale(ahead, -1) });
   const end = lane(long, { width: 1.6, lips: [0.7, 0.7] });
   const cheek: Flat[] = [[-0.28, -axle - 0.2], [0.02, -axle - 0.2], [0.02, -0.3], [0.16, -0.1], [0.16, 0.12], [0.04, 0.24], [-0.16, 0.24], [-0.28, 0.12]];
-  const beam: Flat[] = [[0, 0.14], [-0.12, 0], [0, -0.14], [0.3, -0.42], [0.42, -0.72], [width - 0.08, -0.72], [width, -0.64], [width, -0.36], [width - 0.1, -0.26], [0.6, -0.12], [0.2, 0.14]];
-  const weight: Flat[] = [[0, 0.12], [-0.4, 0.12], [-0.9, -0.2], [-0.9, -0.8], [-0.42, -0.8], [-0.42, -0.4], [0, -0.12]];
+  const beam: Flat[] = [[0, 0.14], [-0.12, 0], [0, -0.14], [0.3, -0.42], [0.42, -0.72], [width - 0.23, -0.72], [width - 0.15, -0.64], [width - 0.15, -0.36], [width - 0.25, -0.26], [0.6, -0.12], [0.2, 0.14]];
+  const weight: Flat[] = [[0, 0.12], [-0.5, 0.12], [-0.64, 0.32], [-1.15, 0.32], [-1.15, -0.25], [-0.64, -0.25], [-0.5, -0.06], [0, -0.06]];
   return {
     end,
     sections: [
       {
         name: "barrier", color: colors.lane, steps: 2, stations: [from, lane(0.8), lane(long - 0.7), end],
-        mouldings: [-0.42, 0.42].map((off) => plate(across(on + off, 0.18), colors.lane, cheek, [], 0.18)),
+        mouldings: [-0.58, 0.58].map((off) => plate(across(on + off, 0.18), colors.lane, cheek, [], 0.18)),
       },
       {
         name: "barrier arm", color: colors.bar, steps: 0, bare: true,
         // Its own sleeve, along the axle.
         stations: [-0.22, 0.22].map((off) => ({ at: add(hinge, scale(ahead, off)), heading: ahead, up, width: 0.2, rim: 0, thickness: 0.1 })),
-        hinge: { at: hinge, axis: ahead, limits: [-opens * DEGREE, 0], drag: 2, axle: { from: 0, to: 0.62, light: true } },
-        mouldings: [plate(across(on, 0.26), colors.bar, beam, [], 0.26), plate(across(on, 0.66), colors.bar, weight, [], 0.66)],
+        hinge: { at: hinge, axis: ahead, limits: [-opens * DEGREE, 0], drag: 2, axle: { from: 0, to: 0.78, light: true } },
+        mouldings: [plate(across(on, 0.26), colors.bar, beam, [], 0.26), plate(across(on, 0.6), colors.bar, weight, [], 0.6)],
       },
     ],
   };

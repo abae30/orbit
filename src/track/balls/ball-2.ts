@@ -89,7 +89,7 @@ const riveted = ({ at, up, heading }: Station, back = 0.3, thickness = 0.3): Mou
 const FLOOR = -5.75;
 const start = home({ color: "yellow", out: v(0, -0.5, cos(30)), down: v(0, -1, 0), leaves: "right", level: 60 });
 
-const BED = { radius: 5, width: 2.7, from: 100, to: 206 };
+const BED = { radius: 5, width: 2.7, from: 98, to: 190 };
 const bed: Section = {
   name: "pegs",
   color: "yellow",
@@ -100,14 +100,14 @@ const bed: Section = {
       [
         spot(78, 4.75, FLOOR, 0, { width: 1.9, heading: onwards(74) }),
         ...steps(BED.from, BED.to, 5).map((degrees) => spot(degrees, BED.radius, FLOOR, 0, { heading: onwards(degrees) })),
-        spot(217, 5.1, FLOOR + 0.1, 14, { width: 1.6 }),
+        spot(209, 5.1, FLOOR + 0.03, 5, { width: 1.6 }),
       ],
       { width: BED.width, lips: [0.5, 0.5] },
     ),
   ],
 };
 /** Where each peg stands: its direction, and how far outwards from the middle of the lane. */
-export const PEGS = [[109, 0.5], [131, -0.5], [153, 0.5], [175, -0.5], [197, 0.5]] as const;
+export const PEGS = [[107, 0.44], [131, -0.44], [155, 0.44], [179, -0.44]] as const;
 bed.mouldings = PEGS.map(([degrees, aside]) => tube(around(degrees, BED.radius + aside, FLOOR - 0.1), UP, "purple", 0.05, 0.17, 0.95, 20));
 
 // ---- Up the left wall. ----
@@ -122,17 +122,19 @@ const climb: Section = {
     bed.stations.at(-1)!,
     ...track(
       [
-        spot(217, 5.1, FLOOR + 0.1, 14, { width: 1.6 }),
-        facing(229, -43, 7.95),
-        facing(238, -32, 8.05),
-        facing(242, -22, 8.1),
-        facing(248, -12, 8.05),
-        spot(261, 7.8, -1.15, 66),
-        spot(276, 7.7, -0.95, 42),
-        spot(294, 7.7, -0.5, 18),
-        spot(311, 7.75, 0, 3),
-        spot(319, 7.75, 0.15, 0),
-        spot(RODS.from, 7.75, RODS.y, 0, { heading: onwards(RODS.from), width: 1.7, thickness: 0.36 }),
+        spot(209, 5.1, FLOOR + 0.03, 5, { width: 1.6 }),
+        spot(219, 5.35, FLOOR + 0.3, 16),
+        spot(228, 5.85, FLOOR + 0.9, 30),
+        spot(235.5, 6.75, FLOOR + 1.65, 44),
+        spot(241, 7.36, FLOOR + 2.5, 57),
+        facing(245, -16, 8.05),
+        facing(251, -10, 8),
+        spot(261, 7.85, -1.08, 67),
+        spot(273, 7.8, -0.98, 50),
+        spot(287, 7.75, -0.7, 31),
+        spot(300, 7.72, -0.25, 13, { width: 1.4 }),
+        spot(314, 7.75, 0.08, 0, { width: 1.2 }),
+        spot(RODS.from, 7.75, RODS.y, 0, { heading: onwards(RODS.from), width: 1.2, thickness: 0.36 }),
       ],
       strap,
     ).slice(1),
@@ -151,7 +153,7 @@ const rods: Section = {
     [alongRods(RODS.from - 3.6, 0.13), alongRods(RODS.from + 1), ...steps(RODS.from + 10, RODS.to - 10, 2).map((degrees) => alongRods(degrees)), alongRods(RODS.to - 1), alongRods(RODS.to + 3.6, 0.13)],
     strap,
   ),
-  form: { kind: "rods", apart: 0.64, radius: 0.15 },
+  form: { kind: "rods", apart: 0.8, radius: 0.15 },
   tucked: true,
 };
 const PANEL = { far: 7.4, bottom: 0.1, top: 4.3, towards: 90, width: 3.7 };
@@ -164,15 +166,15 @@ const front: Section = {
     ...track(
       [
         spot(RODS.to, 7.75, RODS.y - 0.04, 0, { heading: onwards(RODS.to), width: 1.7, thickness: 0.36 }),
-        spot(RODS.to + 9, 7.75, RODS.y - 0.04, 0, { heading: onwards(RODS.to + 9) }),
-        spot(32, 7.75, 0.12, 2),
-        spot(50, 7.75, -0.4, 18),
-        spot(64, 7.75, -1.2, 45),
-        spot(76, 7.65, -1.35, 74),
+        spot(RODS.to + 9, 7.75, 0.09, 4, { heading: onwards(RODS.to + 9) }),
+        spot(32, 7.75, -0.12, 18),
+        spot(50, 7.75, -0.6, 37),
+        spot(64, 7.72, -1.05, 57),
+        spot(76, 7.6, -1.3, 76),
         { ...wallAt(0.2, -0.75), heading: v(0, 0.9, -0.42) },
         { ...wallAt(0, PANEL.bottom), heading: UP, width: 1.7, lips: [0.5, 0.5] },
       ],
-      strap,
+      { width: 1.5, lips: [0.65, 0.65] },
     ),
   ],
 };
@@ -226,10 +228,10 @@ const waves: Section = {
         { ...wallAt(0, PANEL.top), heading: UP },
         { at: v(7.15, 5.05, -0.75), up: v(-1, -0.15, 0) , width: 1.5 },
         spot(108, 6.8, 5.2, 78),
-        ...steps(0, 1, WAVES.count * 6).map((t) => {
-          const swell = 0.36 * Math.sin(t * WAVES.count * 2 * Math.PI);
+        ...steps(0, 1, WAVES.count * 8).map((t) => {
+          const swell = 0.15 * Math.sin(t * WAVES.count * 2 * Math.PI);
           const lean = 60;
-          return spot(mix(WAVES.from, WAVES.to, t), 6.55 - swell * sin(lean), 4.8 + swell * cos(lean), lean);
+          return spot(mix(WAVES.from, WAVES.to, t), 6.55 - swell * sin(lean), 4.8 + swell * cos(lean), lean, { lips: [0.55, 0.75 + swell * 1.7] });
         }),
         spot(280, 6.6, 4.7, 56),
       ],
@@ -304,7 +306,7 @@ corkscrew.mouldings = [
 
 // ---- Down the cups. ----
 
-const CUP = { radius: 1.2, wall: 0.6, far: 1.95, first: 41, drop: 1.6 };
+const CUP = { radius: 1.2, wall: 0.6, rim: 0.16, far: 1.95, first: 41, drop: 1.6 };
 const cupAt = (i: number) => around(exits + CUP.first + 90 * i, CUP.far, lastCoil.at.y - 1.65 - CUP.drop * i);
 /** Which way the marble leaves the lowest one. */
 const LEAVES = 272;
@@ -319,7 +321,11 @@ const cups = [0, 1, 2, 3].map((i): Section => {
     stations: [{ at, heading, up: UP, width: 1.5, rim: 0, lips: [0, 0] }],
     form: { kind: "dish", radius: CUP.radius, wall: CUP.wall, gaps: [{ at: 0, wide: 66 }] },
     // What shows from below: a ring, and a rivet in its middle.
-    mouldings: [tube(add(at, v(0, -0.36, 0)), UP, i % 2 ? "orange" : "lime", 0.72, 0.9, 0.2, 32), rivet(add(at, v(0, -0.2, 0)), v(0, -1, 0), 0.26)],
+    mouldings: [
+      // The first has a tall back, for the marble comes off the corkscrew at a run.
+      ...(i === 0 ? [fence({ at, heading: unit(lastCoil.heading!), up: UP }, "lime", arc(0, 0, CUP.radius + CUP.rim / 2, -15, 138), 2.5, CUP.rim)] : []),
+      tube(add(at, v(0, -0.36, 0)), UP, i % 2 ? "orange" : "lime", 0.72, 0.9, 0.2, 32), rivet(add(at, v(0, -0.2, 0)), v(0, -1, 0), 0.26),
+    ],
   };
 });
 const under: Shape = { width: 1.5, lips: [0.5, 0.5] };
@@ -362,11 +368,12 @@ const hoop = ({ at, up, heading }: Station, color: TrackColor, inner = 1): Mould
 
 const pin = (degrees: number, from: number, y: number, color: TrackColor): Moulding =>
   bar(around(degrees, from, y), around(degrees, Math.sqrt(9.97 ** 2 - y * y), y), color, onwards(degrees), 0.7, 0.5);
+panel.mouldings = [...panel.mouldings!, bar(v(PANEL.far + 0.25, 2.14, 0), v(9.74, 2.14, 0), "yellow", v(0, 0, 1), 0.7, 0.5)];
 bed.mouldings = [
   ...bed.mouldings,
-  rib("yellow", FLOOR - 0.3, BED.radius - 0.95, 98, 205),
-  rib("yellow", FLOOR - 0.3, BED.radius + 0.95, 98, 205),
-  ...[109, 131, 153, 175, 197].map((degrees) => bar(around(degrees, BED.radius - 0.95, FLOOR - 0.38), around(degrees, BED.radius + 0.95, FLOOR - 0.38), "yellow", onwards(degrees), 0.18, 0.24)),
+  rib("yellow", FLOOR - 0.3, BED.radius - 0.95, 98, 192),
+  rib("yellow", FLOOR - 0.3, BED.radius + 0.95, 98, 192),
+  ...[107, 131, 155, 179].map((degrees) => bar(around(degrees, BED.radius - 0.95, FLOOR - 0.38), around(degrees, BED.radius + 0.95, FLOOR - 0.38), "yellow", onwards(degrees), 0.18, 0.24)),
   pin(124, 6.2, FLOOR - 0.05, "yellow"), pin(212, 6.2, FLOOR - 0.05, "yellow")];
 
 export const ball: Track = {

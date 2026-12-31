@@ -84,6 +84,34 @@ p {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Under the word Settings, where the maze ball leaves room on every screen. */
+.how {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  top: calc(max(6px, env(safe-area-inset-top)) + min(9vh, 64px));
+  text-align: center;
+  font: 15px/1.45 system-ui, sans-serif;
+  color: #6b7278;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 0.8s ease;
+}
+
+/* There the maze ball leaves none at the top, only in the corners. */
+@media (min-aspect-ratio: 1/1) {
+  .how {
+    inset: auto auto 20px 24px;
+    text-align: left;
+  }
+}
+
+.how.gone,
+body:has(.settings.open) .how {
+  opacity: 0;
+}
+
 /* Together with the arrows, narrow enough to leave the reset icon free on a small phone. */
 .balls {
   --tab: min(44px, (100vw - 160px) / 5);

@@ -1,11 +1,19 @@
-import { type Vec3, add, cross, dot, length, scale, subtract, unit } from "../../simulation/vector";
-import { type Section, type Station, type Track, type TrackColor, restingOn } from "../index";
+import { type Vec3, add, conjugate, cross, dot, fromRotationVector, length, rotate, scale, subtract, unit } from "../../simulation/vector";
+import type { Section, Station, Track, TrackColor } from "../index";
 import { home } from "../moulded";
 import { type Flat, type Moulding, type Plane, arc, circle, plate, rivet, slot, tube } from "../mouldings";
 import { type Ring, sweep } from "../ribbon";
 
 export const name = "The roller coaster";
 
+/**
+ * One long line at every height: up from the start in front, right beneath the bottom, up the
+ * right side, over the top, down and across a gap into a loop, around the front on a rail, and
+ * through a dish and a corkscrew to two rods at the back.
+ *
+ * `on` gives places near the shell by degrees up from the middle and degrees around it, as seen
+ * from above: 0 is to the right, 90 at the back, 180 to the left and 270 in front.
+ */
 const DEGREE = Math.PI / 180;
 const UP: Vec3 = { x: 0, y: 1, z: 0 };
 const vec = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
@@ -18,11 +26,12 @@ interface Knot extends Shape {
   heading?: Vec3;
 }
 
+/** From the middle of the shell to the floors that face it. A loose marble still passes behind them. */
 const INSIDE = 8.45;
-const on = (lat: number, lon: number, shape: Shape & { radius?: number; lean?: Vec3 } = {}): Knot => {
-  const { radius = INSIDE, lean, ...rest } = shape;
+const on = (lat: number, lon: number, shape: Shape & { radius?: number } = {}): Knot => {
+  const { radius = INSIDE, ...rest } = shape;
   const out = vec(Math.cos(lat * DEGREE) * Math.cos(lon * DEGREE), Math.sin(lat * DEGREE), -Math.cos(lat * DEGREE) * Math.sin(lon * DEGREE));
-  return { at: scale(out, radius), up: lean ? unit(lean) : scale(out, -1), ...rest };
+  return { at: scale(out, radius), up: scale(out, -1), ...rest };
 };
 const at = (x: number, y: number, z: number, up: Vec3 = UP, shape: Shape & { heading?: Vec3 } = {}): Knot => ({ at: vec(x, y, z), up: unit(up), ...shape });
 
@@ -30,10 +39,13 @@ const LANE: Shape = { width: 1.35, lips: [0.4, 0.4] };
 type Made = Omit<Section, "stations"> & { stations: Station[] };
 interface Part extends Omit<Section, "stations"> {
   knots: Knot[];
+  /** Of all its knots that say nothing else. */
   shape?: Shape;
+  /** It does not carry on from the part before. */
   apart?: boolean;
 }
 
+/** The whole line through the knots, as one smooth curve from part to part. */
 function course(first: Station, parts: readonly Part[]): Made[] {
   const all: { knot: Knot; part: number }[] = [{ knot: first, part: -1 }];
   parts.forEach(({ knots, shape }, part) => knots.forEach((knot) => all.push({ knot: { ...LANE, ...shape, ...knot }, part })));
@@ -99,7 +111,7 @@ const railed = (lon: number, y: number, radius: number, shape: Shape = RAIL): Kn
 const parts: Part[] = [
   {
     name: "lift", color: "yellow", steps: 4,
-    knots: [at(-3.0, -4.35, 2.95, vec(0.15, 1, 0)), at(-5.6, -3.9, 2.6, vec(0.6, 1, -0.1)), on(-23, 196), on(-22, 180), on(-30, 168)],
+    knots: [at(-2.8, -4.4, 3.15, vec(0.1, 1, 0)), at(-4.6, -4.15, 2.6, vec(0.2, 1, -0.05)), at(-6.2, -3.8, 1.75, vec(0.5, 1, -0.15)), at(-7.3, -3.45, 0.35, vec(0.85, 0.6, -0.1)), on(-25, 171), on(-32, 165)],
   },
   {
     name: "strap beneath", color: "lime", steps: 6,
@@ -112,12 +124,12 @@ const parts: Part[] = [
   {
     name: "wavy wall", color: "orange", steps: 3,
     // It sways from side to side, and the crests of its walls go up and down.
-    knots: [on(22, 17), on(25.5, 25), on(26, 34), on(29.5, 42), on(30.5, 51)].map((knot, i) => ({ ...knot, lips: i % 2 ? [0.6, 1.05] : [1.05, 0.6] })),
+    knots: [on(22, 17), on(25.5, 25), on(26, 34), on(29.5, 42), on(30.5, 52)].map((knot, i) => ({ ...knot, lips: i % 2 ? [0.6, 1.05] : [1.05, 0.6] })),
   },
-  { name: "strap over the top", color: "lime", steps: 5, knots: [on(38, 62), ...[-5.0, -3.0, -1.0, 1, 3.0].map(over)] },
+  { name: "strap over the top", color: "lime", steps: 5, knots: [on(38, 63), ...[-5.0, -3.0, -1.0, 1, 3.0].map(over)] },
   {
     name: "dive", color: "yellow", steps: 3, shape: HIGH,
-    knots: [over(4.9), at(2.3, 5.2, 5.95, vec(-0.35, -0.1, -0.9)), at(2.0, 4.0, 5.5, vec(-0.35, 0.65, -0.65)), at(1.4, 3.5, 4.3), at(0.45, 3.45, 2.4)],
+    knots: [over(4.9), at(2.3, 5.25, 6.1, vec(-0.35, -0.1, -0.9)), at(2.0, 4.0, 5.7, vec(-0.35, 0.65, -0.65)), at(1.4, 3.5, 4.45), at(0.45, 3.45, 2.4)],
   },
   {
     // The jump comes down between high walls on the way into it.
@@ -129,7 +141,7 @@ const parts: Part[] = [
   },
   {
     name: "bank", color: "lime", steps: 3, shape: { lips: [0.4, 0.55] },
-    knots: [at(-4.25, 2.05, -2.5, vec(-0.1, 1, 0)), at(-4.75, 2.35, -3.6, vec(-0.1, 1, 0.05)), at(-5.75, 2.85, -4.05, vec(0, 1, 0.15)), at(-6.75, 3.45, -3.55, vec(0.1, 1, 0.1)), at(-7.1, 3.9, -2.4, vec(0.15, 1, 0))],
+    knots: [at(-4.25, 2.05, -2.5, vec(-0.1, 1, 0)), at(-4.75, 2.35, -3.6, vec(-0.1, 1, 0.05)), at(-5.75, 2.85, -4.25, vec(0, 1, 0.15)), at(-6.75, 3.45, -3.55, vec(0.1, 1, 0.1)), at(-7.1, 3.9, -2.4, vec(0.15, 1, 0))],
   },
   {
     name: "thin rail", color: "purple", steps: 7,
@@ -151,10 +163,10 @@ const parts: Part[] = [
   { name: "corkscrew", color: "purple", steps: 8, shape: { width: 1.2, lips: [0.5, 0.5] }, knots: coil(COILS.bottom, vec(0, 0, -1), vec(-COILS.pitch, 0, 0), COILS.radius, 0, 360 * COILS.turns, 24) },
   {
     name: "way on to the rods", color: "yellow", steps: 2,
-    knots: [at(-2.0, -5.0, -3.2), at(-1.2, -5.4, -5.2, vec(0, 0.8, 0.5)), on(-41, 88), on(-41, 76, { thickness: 0.36 })],
+    knots: [at(-2.05, -5.0, -3.3), at(-1.3, -5.4, -5.35, vec(0, 0.8, 0.5)), on(-41, 88), on(-41, 76, { thickness: 0.36 })],
   },
   { name: "twin rods", color: "orange", steps: 2, knots: [], form: { kind: "rods", apart: 0.62, radius: 0.14 }, tucked: true },
-  { name: "finish cup", color: "lime", steps: 1, finish: true, apart: true, knots: [on(-34, 40, { width: 1.5, lips: [0.6, 0.6], thickness: 0.36 }), on(-31, 30, { width: 1.5, lips: [0.6, 0.6] }), on(-28, 20, { width: 1.5, lips: [0.6, 0.6] })] },
+  { name: "finish cup", color: "lime", steps: 1, finish: true, apart: true, knots: [on(-34, 40, { radius: 8.72, width: 1.5, lips: [0.8, 0.8] }), on(-31, 30, { radius: 8.72, width: 1.6, lips: [0.8, 0.8] }), on(-28, 20, { radius: 8.72, width: 1.5, lips: [0.8, 0.8] })] },
 ];
 
 const sections: Made[] = [...start.sections.map((it) => ({ ...it, stations: [...it.stations] })), ...course(start.end, parts)];
@@ -171,8 +183,9 @@ const by = ({ at, heading, up }: Station, on: number, right: number, above: numb
     { ...from, at: by(from, -0.5, 0, -0.1), rolling: undefined },
     { ...from, at: by(from, -0.15, 0, 0), rolling: undefined },
     ...[on(-39.5, 64), on(-37, 52)].map((knot): Station => ({ ...from, rolling: undefined, ...knot, heading: unit(subtract(to.at, from.at)), width: 1 })),
-    { ...to, at: by(to, 0.15, 0, 0.04), rolling: undefined },
-    { ...to, at: by(to, 0.5, 0, -0.1), rolling: undefined },
+    // They end above the cup's floor, so that the marble drops off them and does not roll back.
+    { ...to, at: by(to, 0.2, 0, 0.26), rolling: undefined },
+    { ...to, at: by(to, 0.6, 0, -0.1), heading: unit(subtract(scale(to.heading, 0.5), to.up)), up: unit(add(to.up, scale(to.heading, 0.5))), rolling: undefined },
   ];
 }
 
@@ -301,8 +314,18 @@ const dressing: Record<string, Moulding[]> = {
     ...[-1, 0, 1].map((i) => rivet(add(spine.at, vec(i * COILS.pitch, 0, 0)), UP, 0.2)),
   ],
   "way on to the rods": [...joint("way on to the rods", "yellow"), ...ribs("way on to the rods", "yellow", 1.3)],
-  "finish cup": [stop(partway("finish cup", 1), "lime", 0.9), hoop(partway("finish cup", 0.12), "purple", 0.95, 0.4), ...ribs("finish cup", "lime", 1), pin(beneath(partway("finish cup", 0.5)), "lime")],
+  "finish cup": [stop(partway("finish cup", 1), "lime", 0.9), hoop(partway("finish cup", 0.12), "purple", 0.95, 0.4), pin(beneath(partway("finish cup", 0.5)), "lime")],
 };
 for (const [title, mouldings] of Object.entries(dressing)) named(title).mouldings = mouldings;
 
-export const ball: Track = { start: restingOn(start.hollow), ring: "purple", sections };
+/** Play opens with the top of the ball tipped towards the player, so the marble lies a little way up the curve at the mouth. */
+const TIPPED = 18 * DEGREE;
+const opening = fromRotationVector(vec(TIPPED, 0, 0));
+const lying = (): Vec3 => {
+  const hollow = start.hollow;
+  // The middle of that curve, straight above the hollow.
+  const middle = add(hollow.at, scale(unit(hollow.up), 2.6));
+  return add(middle, rotate(conjugate(opening), scale(UP, -2.1)));
+};
+
+export const ball: Track = { start: lying(), opening, ring: "purple", sections };

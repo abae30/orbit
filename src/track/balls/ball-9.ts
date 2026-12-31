@@ -2,6 +2,7 @@ import { type Quat, type Vec3, add, cross, fromRotationVector, multiply, scale, 
 import type { Section, Station, Track } from "../index";
 import { home } from "../moulded";
 import { type Flat, type Moulding, arc, circle, fence, plate } from "../mouldings";
+import { sweep } from "../ribbon";
 import { DEGREE, LIPS, at, curl, lane, last, peg, place, strip } from "./ball-3-kit";
 import { swingDoor, turnstile } from "./ball-4-machines";
 import { type Cliff, type Face, HALF, apart, bank, by, cliff, drawing, facing, fenceOn, onFace, slab, spotOn, stop, turned, wayOn } from "./ball-9-cliffs";
@@ -67,7 +68,7 @@ maze.mouldings = WALLS.map((path) => fenceOn(LEFT, 1, "purple", path, 0.75, 0.18
 
 const outside = ledge(LEFT, -1);
 /** The lane goes up beside the maze and slants back to a crest above it, further off the cliff, from where its lower lip becomes the floor. */
-const BROW = { u: 1.55, v: 7.25, lift: 1.65, slant: 35, turn: 1.15, grade: -0.36 };
+const BROW = { u: 1.55, v: 7.32, lift: 1.65, slant: 35, turn: 1.15, grade: -0.36 };
 const besideMaze = turned(leftIn(MAZE.to, MAZE.v - 0.85, 1, 0, { lift: OFF, ...LIPS(0.6) }), BROW.turn, 90 + BROW.slant);
 const [slantU, slantV] = [-Math.sin(BROW.slant * DEGREE), Math.cos(BROW.slant * DEGREE)];
 const crest = leftIn(BROW.u, BROW.v, -1, 0, { lift: BROW.lift, ...LIPS(0.6) });
@@ -267,22 +268,40 @@ const shaft = (): Moulding[] => {
 const box = (left: number, right: number, low: number, high: number): Flat[] => [[left, low], [right, low], [right, high], [left, high]];
 const slot = (u: number, low: number, high: number): Flat[] => strip([[u, low], [u, high]], 0.6);
 chimney[0]!.mouldings = shaft();
+/** The top of its front is track: there the marble lies while the ball is turned upright, above the first ledge. */
+const intoChimney = (u: number, v: number): Station => ({ at: spotOn(RIGHT, -1, u, v, CAN.floor - 0.02), heading: wayOn(RIGHT, -1, 0, -1), up: facing(RIGHT, 1), width: 1.4, rim: 0, lips: [0.1, 0.1], thickness: 0.16 });
+const keyCorner: Section = lane("keyhole corner", "yellow", 0, [intoChimney(-0.85, 3.08), intoChimney(-0.68, 2.5), intoChimney(-0.68, 1.85)]);
 const RODS = { kind: "rods", apart: 0.8, radius: 0.15 } as const;
-const chimneyFoot: Section = lane("chimney foot", "yellow", 1, [
-  inside(0, -4.7, 1.05, -1, -0.08, LIPS(0.8)),
-  inside(-1.6, -4.85, 1.05, -1, -0.1, LIPS(0.7)),
-  at([3.1, -2.8, -5.15], [-0.6, -0.8, -0.2], [0, 0, 1], LIPS(0.6)),
+const chimneyFoot: Section = lane("chimney foot", "yellow", 2, [
+  inside(0, -4.7, 1.05, -1, -0.17, LIPS(0.8)),
+  inside(-1.6, -5.02, 1.05, -1, -0.23, LIPS(0.7)),
+  // High on the outside of the bend, for a marble that comes fast out of the chimney.
+  at([3.1, -2.8, -5.53], [-0.75, -0.65, -0.29], [0, 0, 1], { lips: [1.05, 0.6] }),
+  at([1.8, -3.15, -6.0], [-1, 0.15, -0.35], [0, 0, 1], { lips: [1.05, 0.6] }),
+  at([0.72, -2.65, -6.47], [-0.75, 0.9, -0.5], [0, 0, 1], { width: 1.3, lips: [1.05, 0.5] }),
 ]);
-const COLUMN = { u: 1, from: -5.6 };
+const COLUMN = { u: 1, from: -5.7 };
 const curlUp = into(backIn(COLUMN.u, COLUMN.from, 0, 1, LIPS(0.6)), 1.7, 86);
 const rodWay = [
-  at([3.2, -2.7, -5.13], [-0.6, -0.8, -0.2], [0, 0, 1]),
-  at([1.8, -3.1, -6.0], [-1, 0.2, -0.6], [0, 0, 1]),
-  at([0.3, -1.9, -6.95], [-0.4, 1, -0.4], [0, 0, 1]),
-  at([0.55, -0.1, -7.35], [0.25, 1, 0], [0, 0, 1]),
+  at([0.8, -2.75, -6.44], [-0.75, 0.9, -0.5], [0, 0, 1]),
+  at([0.3, -1.9, -6.92], [-0.4, 1, -0.4], [0, 0, 1]),
+  at([0.55, -0.1, -7.52], [0.25, 1, 0], [0, 0, 1]),
   { ...curlUp[0]!, at: add(curlUp[0]!.at, scale(curlUp[0]!.heading, 0.15)) },
 ];
-const rods: Section = lane("twin rods", "purple", 3, rodWay, { form: RODS, tucked: true });
+const rods: Section = lane("twin rods", "purple", 2, rodWay, { form: RODS, tucked: true });
+/** A rail on either side of them, from the lips before them to the lips behind them, for a marble that comes fast. */
+rods.mouldings = (() => {
+  const along = sweep(rods.stations).map((it) => ({ ...it, width: 0, rim: 0 })).filter((_, i, all) => i % 3 === 0 || i === all.length - 1);
+  const posts = [0.3, 0.55, 0.8].map((share) => along[Math.round(share * (along.length - 1))]!);
+  return [-1, 1].flatMap((side) => {
+    const railAt = (it: Station) => by(it, 0, side * 0.8, 0.72);
+    const out = (it: Station) => scale(cross(unit(it.heading), unit(it.up)), side);
+    return [
+      ...along.slice(1).map((it, i) => strut(railAt(along[i]!), by({ ...it, at: railAt(it) }, 0.04, 0, 0), out(it), "purple", 0.34, 0.18)),
+      ...posts.map((it) => strut(by(it, 0, side * 0.42, -0.08), by(it, 0, side * 0.78, 0.72), out(it), "purple", 0.26, 0.16)),
+    ];
+  });
+})();
 const upBack: Section = lane("up the yellow cliff", "lime", 1, curlUp);
 const beam: Section = lane("plank", "lime", 3, [
   last(upBack),
@@ -353,7 +372,7 @@ const holds: Moulding[] = [
   between([4.9, 5.35, 3.6], [4.95, 4.9, 4.7], [1, 0, 0], "yellow"),
   between([2.7, 0.9, 4.7], [2.75, 2.2, 6.0], [1, 0, 0], "lime", 0.5), between([2.65, -2.85, 4.6], [1.8, -2.85, 5.95], [0, 1, 0], "lime"),
   pin(place([5.75, -3.3, 5.0]), "orange"), pin(place([7.0, 0, 3.55]), "orange"),
-  arm(RIGHT, -1, -0.8, -4.78, 1.1, "yellow", 0.3),
+  arm(RIGHT, -1, -0.8, -4.86, 1.1, "yellow", 0.3),
   between([-1.1, 4.4, -1.0], [-1.1, 2.4, -1.1], [0, 0, 1], "purple"),
   tab(LEFT, -78, 6.2, "orange"), tab(LEFT, 158, 6.8, "orange"), tab(RIGHT, -104, 6.6, "lime"), between([2.95, 3.0, 0.4], [3.0, 4.7, 0.4], [0, 0, 1], "lime", 0.9),
   tab(RIGHT, 150, 6.6, "lime"), tab(BACK, -68, 6.8, "yellow"), tab(BACK, 12, 6, "yellow"), tab(BACK, 176, 5.6, "yellow"),
@@ -392,7 +411,7 @@ export const WAYS: Record<string, readonly { at: Vec3; hold: Vec3 }[]> = (() => 
     maze: board(LEFT, 1, [[MAZE.from, low], [-2.75, low], [-2.7, high - 0.1], [-2, high], [2.0, high], [2.05, low + 0.1], [MAZE.to, low]], OFF),
     chicane: [onChicane(WALK.from - 0.6, 0), ...BAFFLES.map((u, i) => onChicane(u, i % 2 ? 0.6 : -0.6)), onChicane(-2.6, 0.35)],
     "way to the keyhole": board(RIGHT, 1, [[TURN.u, PEGS.to], [TURN.u + 0.3, KEY[1] - 0.6], [TURN.u + 1.3, KEY[1]], KEY]),
-    keyhole: [[0, 2, 0], [1.05, 2, 0], [1.9, 1.05, 1]].map(([down, off, upright]) => ({ at: spotOn(RIGHT, -1, KEY[0], KEY[1] - down!, off!), hold: upright ? RIGHT.v : facing(RIGHT, 1) })),
+    keyhole: [[0, 2, 0], [1.05, 2, 0]].map(([down, off]) => ({ at: spotOn(RIGHT, -1, KEY[0], KEY[1] - down!, off!), hold: facing(RIGHT, 1) })),
     pegs: board(RIGHT, 1, [[TURN.u, PEGS.from], ...pegsAt.map(([u, v]): Flat => [2 * TURN.u - u, v]), [TURN.u, PEGS.to]]),
     barrier: [tipped(0.1, 0, 0), tipped(0.6, 0.2, -50), tipped(BARRIER.at + 0.9, 0.3, -50), tipped(BARRIER.long, 0, 0)],
     turnstile: [-60, -30, 0, -20, -60, -90, -120].slice(4).map(onWheel),
@@ -401,7 +420,7 @@ export const WAYS: Record<string, readonly { at: Vec3; hold: Vec3 }[]> = (() => 
 
 const sections: Section[] = [
   start.sections[0]!, foot, ladder, mazeIn, maze, overBrow, browCorner.wall, browCorner.floor, upper, ...stairs, chicane, narrow, on2, pits, across, topCorner.wall, topCorner.floor, ...sway.sections, thinRail,
-  homeTwo, on3, ...gate.sections, upTurn, pegLane, toKey, can, ...chimney, chimneyFoot, rods, upBack, beam, toMill, ...mill.sections, offCliff, finish,
+  homeTwo, on3, ...gate.sections, upTurn, pegLane, toKey, can, keyCorner, ...chimney, chimneyFoot, rods, upBack, beam, toMill, ...mill.sections, offCliff, finish,
 ];
 const stepOf = (section: Section) => 1 + sections.slice(0, sections.indexOf(section)).reduce((sum, { steps }) => sum + steps, 0);
 

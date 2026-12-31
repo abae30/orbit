@@ -12,15 +12,12 @@ import {
   Vector3,
 } from "three";
 import { MARBLE_RADIUS } from "../dimensions";
-import { DIGIT_PITCH } from "../track";
-import { CELL_WIDTH, MARGIN, SPREAD, digitTexture } from "./numerals";
 import { CLEARNESS, SEE_THROUGH, type SeeThroughUniforms } from "./see-through";
 
 /** What the track's material is told from frame to frame. */
 export interface Surroundings extends SeeThroughUniforms {
   /** The marble's centre, in the room. */
   marble: { value: Vector3 };
-  digits: { value: DataTexture };
   /** How often the shadow map is read for each pixel. Fewer leaves more grain in soft shadows. */
   shadowSamples: { value: number };
 }
@@ -29,7 +26,6 @@ export function createSurroundings(): Surroundings {
   return {
     marble: { value: new Vector3(0, 1000, 0) },
     inFront: { value: new Vector3() },
-    digits: { value: digitTexture() },
     shadowSamples: { value: 1 },
   };
 }
@@ -37,8 +33,6 @@ export function createSurroundings(): Surroundings {
 /** How one piece of the track differs from the others. They all share one material, so any can share a mesh. */
 export interface Finish {
   color: Color;
-  /** Printed on the running surface, and in what color. `along` is where, as in the `strip` attribute. */
-  number?: { value: number; along: number; size: number; ink: Color } | null;
   /** Where the piece starts and ends, by the `strip` attribute. */
   from: number;
   to: number;
@@ -48,15 +42,14 @@ export interface Finish {
 }
 
 /** Texels that describe one piece. */
-const TEXELS = 3;
+const TEXELS = 2;
 
-/** One row for each piece: color and metal; ink and the number's size; the number, its place, and the seams' places. */
+/** One row for each piece: color and metal; the seams' places. */
 function finishTexture(finishes: readonly Finish[]): DataTexture {
-  const texels = finishes.flatMap(({ color, number, from, to, seams, metal }) => [
+  const texels = finishes.flatMap(({ color, from, to, seams, metal }) => [
     ...color.toArray(), metal ? 1 : 0,
-    ...(number?.ink ?? color).toArray(), number?.size ?? 1,
-    // Steps count from 1, so 0 is no number. A seam too far off to see is none.
-    number?.value ?? 0, number?.along ?? 0, seams[0] ? from : from - 1000, seams[1] ? to : to + 1000,
+    // A seam too far off to see is none.
+    0, 0, seams[0] ? from : from - 1000, seams[1] ? to : to + 1000,
   ]);
   const texture = new DataTexture(new Float32Array(texels), TEXELS, finishes.length, RGBAFormat, FloatType);
   texture.needsUpdate = true;
@@ -68,11 +61,6 @@ const VARYINGS = /* glsl */ `
   varying vec4 vSeen;
   varying vec3 vOwn;
   flat varying vec4 vColor_;
-  flat varying vec4 vInk;
-  /** Place along the track and height. */
-  flat varying vec2 vNumber;
-  /** Its digits from the right, or -1 for none; and how far the middle is from the rightmost, in digits. */
-  flat varying vec4 vDigits;
   flat varying vec2 vExtent;
 `;
 
@@ -92,15 +80,7 @@ const VERTEX = /* glsl */ `
   {
     int row = int(piece + 0.5);
     vColor_ = texelFetch(finishes, ivec2(0, row), 0);
-    vInk = texelFetch(finishes, ivec2(1, row), 0);
-    vec4 print = texelFetch(finishes, ivec2(2, row), 0);
-    vNumber = vec2(print.y, vInk.w);
-    vExtent = print.zw;
-    int value = int(print.x + 0.5);
-    vDigits = vec4(-1.0, -1.0, -1.0, value > 99 ? 1.0 : value > 9 ? 0.5 : 0.0);
-    if (value > 0) vDigits.x = float(value % 10);
-    if (value > 9) vDigits.y = float(value / 10 % 10);
-    if (value > 99) vDigits.z = float(value / 100 % 10);
+    vExtent = texelFetch(finishes, ivec2(1, row), 0).zw;
   }
 `;
 
@@ -108,9 +88,7 @@ const DECLARATIONS = /* glsl */ `
   ${VARYINGS}
   uniform vec3 marble;
   uniform vec3 inFront;
-  uniform sampler2D digits;
   ${CLEARNESS}
-  #define SPREAD ${SPREAD.toFixed(3)}
 
   float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);
@@ -125,25 +103,6 @@ const DECLARATIONS = /* glsl */ `
       mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
       mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
       f.z);
-  }
-
-  /** How far inside a digit's stroke a spot is, in digit heights. The digit is centred and 1 high. */
-  float digit(float which, vec2 at) {
-    vec2 cell = vec2(at.x / ${(CELL_WIDTH / (1 - 2 * MARGIN)).toFixed(4)}, at.y * ${(1 - 2 * MARGIN).toFixed(4)}) + 0.5;
-    vec2 inCell = step(vec2(0.01), cell) * step(cell, vec2(0.99));
-    float stored = textureLod(digits, vec2((which + cell.x) / 10.0, cell.y), 0.0).r;
-    return (stored * inCell.x * inCell.y * step(0.0, which) - 0.5) * 2.0 * SPREAD;
-  }
-
-  /** How far inside the number a spot is, in centimetres. */
-  float inNumber() {
-    vec2 at = vec2(vStrip.y - vNumber.x, -vStrip.x) / vNumber.y;
-    float inside = -SPREAD;
-    for (int i = 0; i < 3; i++) {
-      inside = max(inside, digit(vDigits[i], at - vec2((vDigits.w - float(i)) * ${DIGIT_PITCH.toFixed(3)}, 0.0)));
-    }
-    // Only on the running surface.
-    return mix(-SPREAD, inside, step(0.98, vStrip.z)) * vNumber.y;
   }
 
   /** Turns the normal by how a height in centimetres changes from pixel to pixel. */
@@ -213,25 +172,19 @@ const SOFT_SHADOW = /* glsl */ `
 
 const COLORING = /* glsl */ `
   diffuseColor.rgb = vColor_.rgb;
-  vec3 ink = vInk.rgb;
-  float number_ = inNumber();
-  float soft = clamp(fwidth(number_), 0.004, 0.05);
-  float inked = smoothstep(-0.5 * soft, 0.5 * soft, number_);
   // Pigment is never spread perfectly evenly.
   diffuseColor.rgb *= 0.985 + 0.03 * noise(vOwn * 1.1);
   // The hairline where two sections meet.
   vec2 fromSeam = vec2(vStrip.y - vExtent.x, vExtent.y - vStrip.y);
   float seam = 1.0 - smoothstep(0.012, 0.03, min(fromSeam.x, fromSeam.y));
   diffuseColor.rgb *= 1.0 - 0.6 * seam;
-  diffuseColor.rgb = mix(diffuseColor.rgb, ink, inked);
-  totalEmissiveRadiance *= mix(vec3(1.0), ink, inked);
   ${SEE_THROUGH}
 `;
 
 const ROUGHNESS = /* glsl */ `
   roughnessFactor += 0.03 * vColor_.a;
   // Handled plastic is polished in some places and dull in others.
-  roughnessFactor += 0.11 * (noise(vOwn * 1.7 + 3.0) - 0.5) + 0.12 * inked;
+  roughnessFactor += 0.11 * (noise(vOwn * 1.7 + 3.0) - 0.5);
   // A highlight along a rim is thinner than a pixel, and would break up into dashes.
   roughnessFactor += 0.22 * smoothstep(0.0, 0.02, fwidth(vStrip.z));
 `;
@@ -245,8 +198,6 @@ const RELIEF = /* glsl */ `
     float height = 0.0035 * noise(vOwn * 3.1);
     // The line around the edges where the two halves of the mould met.
     height += 0.006 * exp(-pow(vStrip.z / 0.13, 2.0)) * step(0.05, vStrip.w);
-    // Numbers are pressed into the plastic.
-    height -= 0.012 * smoothstep(-0.02, 0.02, number_);
     normal = raised(normal, height);
   }
 `;

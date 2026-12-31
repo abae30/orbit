@@ -16,7 +16,6 @@ export const COLORS: Record<Piece["color"], number> = {
   purple: 0x3f2391,
   steel: 0xb9b8b5,
 };
-const INK = { pale: new Color(0xfbf6ea), dark: new Color(0x2a4a50) };
 
 export interface TrackModel {
   group: Group;
@@ -41,7 +40,6 @@ export function createTrackModel(track: Track): TrackModel {
     surroundings,
     built.pieces.map((piece, i) => ({
       color: colors[i]!,
-      number: piece.number && { ...piece.number, ink: ["off-white", "yellow", "lime"].includes(piece.color) ? INK.dark : INK.pale },
       ...extent(piece.strip, 4, 1),
       seams: piece.seams,
       metal: piece.color === "steel",

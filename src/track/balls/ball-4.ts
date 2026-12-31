@@ -5,7 +5,7 @@ import { seesaw } from "../mainstays";
 import { home, moulded } from "../moulded";
 import { type Flat, type Moulding, type Plane, arc, circle, fence, onPlane, plate, rivet, slot, tube } from "../mouldings";
 import { swingingCarrier } from "../moving-obstacles";
-import { frame, paddleWheel, swingDoor, trapdoor, turnstile } from "./ball-4-machines";
+import { type WheelPlace, frame, paddleWheel, swingDoor, trapdoor, turnstile } from "./ball-4-machines";
 
 /**
  * The machine. Five moving parts, each at another height and side of the ball, with lanes and
@@ -167,7 +167,7 @@ const dish = turnstile({
   at: scale(dishOut, 8.0),
   up: scale(dishOut, -1),
   enters: v(0.2, -0.85, -0.5),
-  leaves: v(0, 0.12, -1),
+  leaves: v(0, 0.25, -1),
   colors: { dish: "purple", arms: "yellow" },
 });
 const bend = along(0.67, 0.6, 0.47, 7.95);
@@ -194,15 +194,16 @@ const thin: Shape = { width: 0.42, lips: [0.2, 0.2] };
 const WHEEL_AT = v(0, 0.2, -0.3);
 /** Which way the wheel lets the marble out. */
 const forth = unit(v(0.77, 0, 0.64));
-const wheel = paddleWheel({ at: WHEEL_AT, heading: forth, up: UP, colors: { casing: "yellow", wheel: "purple", blades: "orange", arms: "lime" } });
+export const wheelPlace: WheelPlace = { at: WHEEL_AT, heading: forth, up: UP, colors: { casing: "yellow", wheel: "purple", blades: "orange", arms: "lime" } };
+const wheel = paddleWheel(wheelPlace);
 /** A place in the upright plane through the wheel, so far back from its axle and so high. */
 const behind = (far: number, y: number) => add(v(WHEEL_AT.x, y, WHEEL_AT.z), scale(forth, -far));
 
 const railWay = track(
   [
     dish.exit,
-    { ...along(0.92, 0.19, -0.3, 8.1), width: 0.9, lips: [0.22, 0.22] },
-    { ...along(0.73, 0.4, -0.56, 8.2), ...thin },
+    { ...along(0.9, 0.27, -0.32, 8.1), width: 0.9, lips: [0.22, 0.22] },
+    { ...along(0.73, 0.47, -0.52, 8.2), ...thin },
     { ...along(0.43, 0.6, -0.68, 8.2), ...thin },
     { ...along(0.12, 0.71, -0.69, 8.2), ...thin },
     { ...along(-0.14, 0.75, -0.65, 8.2), width: 0.9, lips: [0.22, 0.22] },
@@ -300,7 +301,6 @@ const cup: Section = {
   ],
 };
 
-(globalThis as any).process?.env?.ENDS && console.log(JSON.stringify({home:start.end, low:low.end, high:high.end, exit:dish.exit, entry:dish.entry, wheel:wheel.end, door:door.end}, (_, n) => typeof n === "number" ? +n.toFixed(2) : n, 0).replaceAll("},\"", "},\n\""));
 export const ball: Track = {
   start: restingOn(start.hollow),
   opening: conjugate(fromUpTo(LEVEL)),

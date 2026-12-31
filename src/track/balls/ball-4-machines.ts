@@ -50,6 +50,8 @@ export interface WheelPlace {
   heading: Vec3;
   up: Vec3;
   colors: { casing: TrackColor; wheel: TrackColor; blades: TrackColor; arms: TrackColor };
+  /** How the wheel stands at first, in degrees. */
+  turned?: number;
 }
 
 /**
@@ -59,7 +61,7 @@ export interface WheelPlace {
  *
  * It covers 3 steps. Bring the lane in heading the same way, to end at `mouth`.
  */
-export function paddleWheel({ at, heading, up, colors }: WheelPlace) {
+export function paddleWheel({ at, heading, up, colors, turned = 15 }: WheelPlace) {
   const hub = { at, heading, up };
   const { place, way, right } = frame(hub);
   const { casing, tip, blades, half, cheek, width } = WHEEL;
@@ -77,7 +79,7 @@ export function paddleWheel({ at, heading, up, colors }: WheelPlace) {
     };
   };
   const end: Station = { at: place(2.5, -casing - 0.05), heading: way(1, -0.03), up: way(0.03, 1), width, rim: 0, lips: [0.5, 0.5] };
-  const spokes = Array.from({ length: blades }, (_, i) => (i * 360) / blades + 15);
+  const spokes = Array.from({ length: blades }, (_, i) => (i * 360) / blades + turned);
   const out = (degrees: number) => way(Math.cos(degrees * DEGREE), Math.sin(degrees * DEGREE));
   const facing = (degrees: number) => way(-Math.sin(degrees * DEGREE), Math.cos(degrees * DEGREE));
   const side = cheek + half;
@@ -212,7 +214,7 @@ export function trapdoor(from: Station, colors: { box: TrackColor; door: TrackCo
     );
   const beyond = long + 0.4;
   return {
-    end: { at: place(0.85, -drop), heading: way(1, -0.06), up: way(0.06, 1), width: from.width, rim: 0, lips: [0.85, 0.85] } as Station,
+    end: { at: place(0.97, -drop), heading: way(1, -0.06), up: way(0.06, 1), width: from.width, rim: 0, lips: [0.85, 0.85] } as Station,
     sections: [
       {
         name: "trapdoor",
@@ -235,8 +237,8 @@ export function trapdoor(from: Station, colors: { box: TrackColor; door: TrackCo
               { at: add(axle, add(scale(down, 0.75), scale(across, -0.12))), heading: down, up: across, width: 0.7, rim: 0, thickness: 0.2 },
             ],
             [
-              { at: add(axle, add(scale(down, 0.7), scale(across, -0.05))), heading: down, up: across, width: 1.2, rim: 0, thickness: 0.7 },
-              { at: add(axle, add(scale(down, 1.65), scale(across, -0.05))), heading: down, up: across, width: 1.2, rim: 0, thickness: 0.7 },
+              { at: add(axle, add(scale(down, 0.7), scale(across, -0.05))), heading: down, up: across, width: 0.8, rim: 0, thickness: 0.7 },
+              { at: add(axle, add(scale(down, 1.65), scale(across, -0.05))), heading: down, up: across, width: 0.8, rim: 0, thickness: 0.7 },
             ],
           ],
         },
@@ -246,7 +248,7 @@ export function trapdoor(from: Station, colors: { box: TrackColor; door: TrackCo
     /** Its walls. They stand still, so they belong on the lane below. */
     box: [
       // Behind the marble, where it lands.
-      plate({ at: place(0.86, -drop - 0.25), heading: above, up: ahead }, colors.box, [[-half - 0.1, 0], [half + 0.1, 0], [half + 0.1, 0.7], [-half - 0.1, 0.7]], [], 0.15),
+      plate({ at: place(0.98, -drop - 0.25), heading: above, up: ahead }, colors.box, [[-half - 0.1, 0], [half + 0.1, 0], [half + 0.1, 0.7], [-half - 0.1, 0.7]], [], 0.15),
       wall(1),
       wall(-1),
       plate(

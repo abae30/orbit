@@ -1,8 +1,8 @@
-import { type Quat, type Vec3, add, cross, dot, fromRotationVector, length, multiply, scale, subtract, unit } from "../../simulation/vector";
+import { type Quat, type Vec3, add, cross, fromRotationVector, multiply, scale, unit } from "../../simulation/vector";
 import type { Section, Station, Track } from "../index";
 import { home } from "../moulded";
 import { type Flat, type Moulding, arc, circle, fence, plate } from "../mouldings";
-import { DEGREE, LIPS, type Three, at, bar, curl, flat, lane, last, pane, peg, place, strip } from "./ball-3-kit";
+import { DEGREE, LIPS, at, curl, lane, last, peg, place, strip } from "./ball-3-kit";
 import { swingDoor, turnstile } from "./ball-4-machines";
 import { type Cliff, type Face, HALF, apart, bank, by, cliff, drawing, facing, fenceOn, onFace, slab, spotOn, stop, turned, wayOn } from "./ball-9-cliffs";
 import { arm, between, strut, pin, rivetsOn, standoff, strata, tab } from "./ball-9-holds";
@@ -19,8 +19,8 @@ export const name = "Cliffs";
 const LEFT = cliff([-3.7, 0, 0], [Math.sin(8 * DEGREE), Math.cos(8 * DEGREE), 0], [-1, 0, 0], 15);
 const RIGHT = cliff([3.5, 0, 0], [-Math.sin(12 * DEGREE), Math.cos(12 * DEGREE), 0], [-1, 0, 0], 10);
 const BACK = cliff([0, 4.7, 0], [Math.cos(5 * DEGREE), -Math.sin(5 * DEGREE), 0], [0, 1, 0], 10);
-const [leftIn, leftOut] = [onFace(LEFT, 1), onFace(LEFT, -1)];
-const [rightOut, rightIn] = [onFace(RIGHT, 1), onFace(RIGHT, -1)];
+const leftIn = onFace(LEFT, 1);
+const rightOut = onFace(RIGHT, 1);
 const [backIn, backOut] = [onFace(BACK, 1), onFace(BACK, -1)];
 const UP: Vec3 = { x: 0, y: 1, z: 0 };
 const DOWN: Vec3 = { x: 0, y: -1, z: 0 };
@@ -66,12 +66,14 @@ maze.mouldings = WALLS.map((path) => fenceOn(LEFT, 1, "purple", path, 0.75, 0.18
 // ---- Over its brow, and down the ledges on its outside.
 
 const outside = ledge(LEFT, -1);
-/** The lane goes up beside the maze and back above it, where its lower lip becomes the floor. */
-const BROW = { v: 6.05, turn: 1.15 };
-const besideMaze = turned(leftIn(MAZE.to, MAZE.v - 0.85, 1, 0, { lift: OFF, ...LIPS(0.6) }), BROW.turn, 90);
-const besideTop = { ...last({ stations: besideMaze }), at: by(last({ stations: besideMaze }), BROW.v - MAZE.v + 0.85 - 2 * BROW.turn, 0, 0) };
-const aboveMaze = turned(besideTop, BROW.turn, 90);
-const overBrow: Section = lane("over the brow", "lime", 2, [leftIn(MAZE.to, MAZE.v - 0.85, 1, 0, { lift: OFF }), ...besideMaze, besideTop, ...aboveMaze]);
+/** The lane goes up beside the maze and slants back to a crest above it, further off the cliff, from where its lower lip becomes the floor. */
+const BROW = { u: 1.55, v: 7.25, lift: 1.65, slant: 35, turn: 1.15, grade: -0.36 };
+const besideMaze = turned(leftIn(MAZE.to, MAZE.v - 0.85, 1, 0, { lift: OFF, ...LIPS(0.6) }), BROW.turn, 90 + BROW.slant);
+const [slantU, slantV] = [-Math.sin(BROW.slant * DEGREE), Math.cos(BROW.slant * DEGREE)];
+const crest = leftIn(BROW.u, BROW.v, -1, 0, { lift: BROW.lift, ...LIPS(0.6) });
+const slanted = leftIn(BROW.u + 0.95, BROW.v - 0.5, slantU, slantV, { lift: BROW.lift - 0.1, climb: 0.12, ...LIPS(0.6) });
+const pastCrest = leftIn(BROW.u - 0.4, BROW.v - 0.07, -1, BROW.grade, { lift: BROW.lift, ...LIPS(0.6) });
+const overBrow: Section = lane("over the brow", "lime", 2, [leftIn(MAZE.to, MAZE.v - 0.85, 1, 0, { lift: OFF }), ...besideMaze, slanted, crest, pastCrest]);
 /**
  * Where the marble goes from a face to a ledge along it, both lanes are there: it lies in the
  * corner between them while the ball is turned. They climb by `grade` for each centimetre.
@@ -88,9 +90,9 @@ const corner = (name: string, it: Cliff, face: Face, { lift = 0, grade = 0, u, v
     way: [{ at: wall.at, hold: facing(it, face) }, { at: spotOn(it, face, u + way * 1.2, v + grade * 1.2, off), hold: facing(it, face) }, { at: spotOn(it, face, u + way * 1.3, v - 0.78 + grade * 1.3, off + 0.5), hold: UP }],
   };
 };
-const browCorner = corner("brow", LEFT, 1, { lift: OFF, u: 2.5, v: BROW.v, way: -1 }, last(overBrow), [
-  { ...ledge(LEFT, 1)(-1.4, 4.98, 0.25, -1, 0, LIPS(0.8)), heading: unit(wayOn(LEFT, 1, -1, -0.32, -1)) },
-  outside(-2.95, 4.15, 1.15, -1, -0.36, LIPS(0.8)),
+const browCorner = corner("brow", LEFT, 1, { lift: BROW.lift, grade: BROW.grade, u: BROW.u - 0.65, v: BROW.v - 0.16, way: -1 }, last(overBrow), [
+  { ...ledge(LEFT, 1)(-2.3, 4.95, 0.25, -1, 0, LIPS(0.8)), heading: unit(wayOn(LEFT, 1, -1, -0.55, -1.2)) },
+  outside(-3.2, 4.1, 1.1, -1, -0.6, LIPS(0.8)),
 ]);
 const upper: Section = lane("upper ledge", "yellow", 1, [last(browCorner.floor), outside(-4.1, 3.3, 1.15, -1, 0, LIPS(0.8))]);
 const TREAD = { long: 1.45, drop: 0.62, count: 5, from: -5.2, v: 1.5 };
@@ -207,7 +209,6 @@ thinRail.mouldings = (() => {
 const [SECOND, SECOND_UP] = [24, -8];
 const again = home({ color: "purple", out: out(SECOND, SECOND_UP), down: DOWN, leaves: "left", level: 90 + SECOND_UP });
 const homeTwo: Section = { ...again.sections[0]!, name: "second home" };
-const sideways = ledge(RIGHT, 1);
 const gateFrom = rightOut(-1.25, -3.2, -1, -0.02, { lift: 0.2, ...LIPS(0.6) });
 const on3: Section = lane("on to the lime cliff", "yellow", 1, bank(last(homeTwo), gateFrom));
 const gate = barrier(gateFrom, { lane: "yellow", bar: "purple" });
@@ -343,7 +344,9 @@ function broken(outline: readonly Flat[]): Flat[] {
 const holds: Moulding[] = [
   // The board of the maze, the ladder to it and the lane beside it stand off the cliff.
   ...[[-3, 2.4], [-3, 4.4], [0, 3.4], [2.3, 2.4], [2.3, 4.4], [3.9, 3.6]].map(([u, v]) => standoff(LEFT, 1, u!, v!, OFF - 0.02, "orange")),
-  standoff(LEFT, 1, LADDER.u, 1.2, OFF - 0.02, "orange"), standoff(LEFT, 1, 1.8, BROW.v, OFF - 0.02, "orange"),
+  standoff(LEFT, 1, LADDER.u, 1.2, OFF - 0.02, "orange"), standoff(LEFT, 1, 2.6, 5.9, OFF + 0.25, "orange"),
+  // The crest stands on the cliff's highest tooth.
+  strut(spotOn(LEFT, 1, 1.8, 6.3, HALF - 0.06), spotOn(LEFT, 1, 1.6, 7.1, BROW.lift - 0.02), LEFT.v, "orange", 0.6, 0.4),
   arm(LEFT, -1, -3.7, 3.3, 1.2, "yellow"), ...[-4.4, -1.6, 1.3].map((u) => arm(LEFT, -1, u, TREAD.v - TREAD.drop * Math.floor((u - TREAD.from) / TREAD.long), 1.2, "orange", 0.6)),
   ...[2.6, -0.8, -2.2].map((u) => arm(LEFT, -1, u, WALK.v - 0.05, 1.4, "yellow", 0.3)),
   ...[-3.4, -0.6, 1.6].map((u) => arm(LEFT, -1, u, LOW - 0.05, 1.1, "purple", 0.3)), arm(BACK, -1, -2, LOW - 0.1, 1.1, "purple", 0.3),

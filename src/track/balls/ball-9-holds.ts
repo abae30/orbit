@@ -1,8 +1,8 @@
 import { SHELL_RADIUS } from "../../dimensions";
-import { type Vec3, add, cross, dot, length, scale, subtract, unit } from "../../simulation/vector";
+import { type Vec3, add, dot, length, scale, subtract, unit } from "../../simulation/vector";
 import { type Flat, type Moulding, plate, rivet } from "../mouldings";
 import { DEGREE, type Three, place } from "./ball-3-kit";
-import { type Cliff, type Face, HALF, drawing, facing, fenceOn, spotOn } from "./ball-9-cliffs";
+import { type Cliff, type Face, HALF, facing, fenceOn, spotOn } from "./ball-9-cliffs";
 
 /** What holds the lanes to the cliffs, and the cliffs in the shell. None of it is in the marble's way. */
 
@@ -39,4 +39,3 @@ export const between = (from: Three, to: Three, up: Three, color: Moulding["colo
 /** Low ribs across bare rock, as strata show. */
 export const strata = (it: Cliff, face: Face, color: Moulding["color"], paths: readonly (readonly Flat[])[]): Moulding[] => paths.map((path) => fenceOn(it, face, color, path, 0.13, 0.2, HALF));
 export const rivetsOn = (it: Cliff, face: Face, spots: readonly Flat[]): Moulding[] => spots.map(([u, v]) => rivet(spotOn(it, face, u, v, HALF), facing(it, face), 0.2));
-export { cross, drawing };

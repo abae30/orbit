@@ -1,4 +1,4 @@
-import { type Vec3, add, cross, scale, unit } from "../../simulation/vector";
+import { add, cross, scale, unit } from "../../simulation/vector";
 import type { Section, Station, TrackColor } from "../index";
 import { type Flat, type Moulding, plate } from "../mouldings";
 import { turnedSolid } from "../shapes";

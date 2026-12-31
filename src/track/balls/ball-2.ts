@@ -1,6 +1,6 @@
 import { type Vec3, add, cross, dot, fromRotationVector, length, scale, subtract, unit } from "../../simulation/vector";
 import { type Edges, type Moulding, type Section, type Station, type Track, restingOn } from "../index";
-import { type Flat, type Plane, arc, fence, plate, rivet } from "../mouldings";
+import { type Flat, type Plane, arc, fence, plate, rivet, slot } from "../mouldings";
 
 /**
  * The open one: a yellow plate that is mostly holes, one orange channel over the back, one lime
@@ -171,7 +171,6 @@ const back: Section = {
     ...lane([
       { at: v(-3.95, 0, 1.05), heading: v(0, 0, 1), lips: [0.38, 0.5] },
       { at: v(-2.6, 0, 2.4), heading: v(1, 0, 0) },
-      { at: v(-1.1, 0, 2.4), heading: v(1, 0, 0) },
     ]),
   ],
 };
@@ -197,8 +196,11 @@ const front: Section = {
   stations: [back.stations.at(-1)!, ...lane([{ at: v(1.8, 0, 2.4), heading: v(1, 0, 0) }])],
 };
 /** The lime strap curls up into a wall that stands here, with its face to the left. */
-const WALL = 4.25;
+const WALL = 4;
 const CURL = 1.8;
+const DISH = v(3.15, 1.4, 4.95);
+/** Which way from its middle the dish has the strap standing behind its wall. */
+const CLOSED = unit(v(0.66, 0, 0.75));
 const inwardsOf = v(-1, 0, 0);
 const strap: Section = {
   name: "lime strap",
@@ -212,28 +214,29 @@ const strap: Section = {
           const [sin, cos] = [Math.sin(radians(a)), Math.cos(radians(a))];
           return { at: v(WALL - CURL + CURL * sin, CURL * (1 - cos), 2.4), heading: v(cos, sin, 0), up: v(-sin, cos, 0) };
         }),
-        { at: v(WALL, 2.75, 2.4), heading: UP, up: inwardsOf },
-        { at: v(WALL, 3.7, 2.8), heading: unit(v(0, 1, 1)), up: inwardsOf },
-        { at: v(WALL, 4.1, 3.75), heading: v(0, 0, 1), up: inwardsOf },
-        { at: v(WALL, 3.7, 4.7), heading: unit(v(0, -1, 1)), up: inwardsOf },
-        { at: v(WALL, 2.8, 5.1), heading: v(0, -1, 0), up: inwardsOf },
+        { at: v(WALL, 4.1, 2.4), heading: UP, up: inwardsOf },
+        { at: v(WALL, 5.05, 2.8), heading: unit(v(0, 1, 1)), up: inwardsOf },
+        { at: v(WALL, 5.45, 3.8), heading: v(0, 0, 1), up: inwardsOf },
+        { at: v(WALL, 5.0, 4.95), heading: unit(v(0, -1, 0.9)), up: v(-0.95, -0.2, -0.25) },
+        // Coming down it turns its face to the middle, so that the marble leaves it against the dish's closed side.
+        { at: v(WALL - 0.02, 3.95, 5.55), heading: unit(v(0, -1, 0.15)), up: v(-0.8, 0, -0.6) },
+        { at: add(DISH, add(scale(CLOSED, 0.98), v(0.05, 1.45, -0.05))), heading: v(0, -1, 0), up: scale(CLOSED, -1) },
       ],
       [0.45, 0.45],
-      1.4,
+      1.3,
     ),
   ],
 };
-const DISH = v(3.05, 1.4, 4.95);
 const dish: Section = {
   name: "dish",
   color: "purple",
   steps: 1,
-  stations: lane([{ at: DISH, heading: unit(v(0.5, 0, 0.87)), up: v(-0.08, 1, 0) }]),
-  form: { kind: "dish", radius: 1.5, wall: 0.6, gaps: [{ at: 0, wide: 66 }] },
+  stations: lane([{ at: DISH, heading: unit(v(0.875, 0, -0.485)), up: v(-0.08, 1, 0) }]),
+  form: { kind: "dish", radius: 1.5, wall: 0.6, gaps: [{ at: 0, wide: 56 }] },
   mouldings: [
     // The strap reaches down and holds it.
-    bar(v(WALL + 0.38, 1.3, 4.35), v(WALL + 0.38, 3.2, 4.35), "lime", v(0, 0, 1), 0.7, 0.2),
-    ...rivets(v(1, 0, 0), v(WALL + 0.48, 1.75, 4.17), v(WALL + 0.48, 1.75, 4.55)),
+    bar(add(DISH, add(scale(CLOSED, 1.56), v(0, -0.1, 0))), add(DISH, add(scale(CLOSED, 1.56), v(0, 1.95, 0))), "lime", cross(CLOSED, UP), 0.7, 0.22),
+    ...[1, 1.6].flatMap((y) => rivets(CLOSED, add(DISH, add(scale(CLOSED, 1.66), v(0, y, 0))))),
   ],
 };
 
@@ -244,9 +247,16 @@ const right: Section = {
   name: "right rim",
   color: "yellow",
   steps: 4,
-  stations: rim(278, 446, 9).map((station, i) => (i < 3 ? { ...station, lips: [0.45, 0.6] as const } : station)),
+  // Low by the notch, and high where the dish lets the marble drop.
+  stations: rim(278, 446, 9).map((station, i) => (i === 2 || i === 3 ? { ...station, lips: [0.45, 0.9] as const } : station)),
 };
 const HOLE = v(0, 0, -4.3);
+/**
+ * The spiral's middle line, so many degrees on from where it leaves the rim: two turns and a
+ * quarter, each well clear of the one above it, drawn in from the rim's own curve.
+ */
+const winding = (turned: number, aside = 0) =>
+  add(HOLE, around(90 + turned, 2.1 + 0.9 * Math.max(0, 1 - turned / 200) ** 1.4 + aside, -(1.95 * Math.max(0, turned - 14)) / 360));
 const spiral: Section = {
   name: "spiral",
   color: "orange",
@@ -255,34 +265,39 @@ const spiral: Section = {
     right.stations.at(-1)!,
     ...lane(
       [
-        ...[[90, 2.98, -0.06], [130, 2.85, -0.4], [170, 2.65, -0.75], [210, 2.4, -1.1], [250, 2.2, -1.45], [290, 2.1, -1.8], [330, 2.1, -2.15], [370, 2.1, -2.5], [410, 2.1, -2.85], [450, 2.1, -3.2], [490, 2.1, -3.5]].map(
-          ([degrees, radius, y]): Spot => ({ at: add(HOLE, around(degrees!, radius!, y!)) }),
-        ),
-        { at: v(-2.1, -3.75, -4), heading: unit(v(0, -0.12, 1)) },
+        ...Array.from({ length: 21 }, (_, i): Spot => ({ at: winding(i * 40) })),
+        { at: v(-2.1, -4.55, -3.6), heading: unit(v(0, -0.12, 1)) },
       ],
       [0.5, 0.6],
       1.4,
     ),
   ],
 };
-const CUP = v(-2.1, -4, 3);
+/** The last lane runs out under the front, below the prongs, to a closed end where the marble stays. */
 const home: Section = {
   name: "finish",
   color: "purple",
-  steps: 1,
+  steps: 2,
   stations: [
     spiral.stations.at(-1)!,
     ...lane(
       [
-        { at: v(-2.1, -4, -1.5), heading: v(0, 0, 1) },
-        { at: CUP, heading: v(0, 0, 1) },
+        { at: v(-2.1, -4.8, -0.6) },
+        { at: v(-1.7, -4.9, 2.2) },
+        { at: v(0.1, -4.95, 4.2) },
+        { at: v(2.3, -4.95, 4.9), heading: v(1, 0, 0.1) },
       ],
-      [0.8, 0.8],
+      [0.6, 0.6],
       1.5,
     ),
   ],
   finish: true,
-  mouldings: [bar(v(CUP.x, -4.28, CUP.z), v(CUP.x, -3.2, CUP.z), "purple", v(1, 0, 0), 1.8, 0.2)],
+  mouldings: [
+    bar(v(2.35, -5.24, 4.9), v(2.35, -4.2, 4.9), "purple", v(-0.1, 0, 1), 1.8, 0.2),
+    // It hangs from the plate by one post.
+    bar(v(-3.12, -0.2, -0.3), v(-3.12, -4.95, -0.3), "yellow", v(0, 0, 1), 0.6, 0.24),
+    ...rivets(v(-1, 0, 0), v(-3.24, -4.68, -0.3)),
+  ],
 };
 
 // ---- The plate and what holds it.
@@ -294,10 +309,20 @@ const segment = (radius: number, from: number, to: number, ...rest: Flat[]): Fla
 const INNER = 6.38;
 const frame = plate(top, "yellow", arc(0, 0, EDGE, 0, 360).slice(0, -1), [
   // Behind the middle lane, for the spiral.
-  segment(INNER, 14, 166, [-5, -1.6], [-3.4, -1.35], [3.3, -0.0], [3.5, 1.6]).filter(([, y]) => y > 1.4),
+  [
+    ...arc(0, 0, INNER, 14, 87),
+    // The spiral sinks through the plate here, so the plate makes way for the whole of it.
+    ...Array.from({ length: 9 }, (_, i) => winding(8 + i * 7, 0.92)).map(({ x, z }): Flat => [x, -z]),
+    ...arc(0, 0, INNER, 122, 166),
+    [3.5, 1.6],
+  ],
   between,
   // In front of it, on both sides of the prongs.
   segment(INNER, 206, 328, [4.6, -3.4], [-3.2, -3.4]),
+  // Arcs around the turn, and one by the right rim.
+  slot(-2.6, -1.05, 2.62, 0.34, 130, 230),
+  slot(-2.6, -1.05, 3.14, 0.34, 145, 215),
+  slot(0, 0, 5.85, 0.4, -26, 6),
 ]);
 
 const pins = [24, 156, 206, 334].flatMap((degrees): Moulding[] => {
@@ -309,6 +334,13 @@ const pins = [24, 156, 206, 334].flatMap((degrees): Moulding[] => {
 /** The closed ends of the two rim lanes, by the prongs. */
 const ends = [261.6, 278.4].map((degrees) => fence(top, "yellow", [6.52, 8.1].map((r): Flat => [r * Math.cos(radians(degrees)), r * Math.sin(radians(degrees))]), 0.5));
 
+/** Pairs of rivets where a part of another color takes over, on the outside of the lane's wall. */
+channel.mouldings = [
+  ...[191.5, 194.5].flatMap((degrees) => rivets(around(degrees, 1), around(degrees, 8.2, 0.02))),
+  ...rivets(v(1, 0, -0.1), v(5.44, 0.42, -2.15), v(5.5, 0.62, -2.65)),
+];
+strap.mouldings = rivets(v(0, 0, 1), v(1.55, 0.02, 3.3), v(2.05, 0.02, 3.3));
+spiral.mouldings = [84, 87.5].flatMap((degrees) => rivets(around(degrees, 1), around(degrees, 8.2, 0.02)));
 left.mouldings = [frame, ...pins, ...ends, ...startBlock, ...digits];
 
 export const name = "Open";

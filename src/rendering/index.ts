@@ -17,6 +17,7 @@ import { LEVELS, createAdjuster } from "./quality";
 import { OUTER_RADIUS, createShell } from "./shell";
 import { createKeyLight, photographStudio } from "./studio";
 import { createRing } from "./ring";
+import type { SeeThroughStyle } from "./see-through";
 import { COLORS, createTrackModel } from "./track";
 import { createFraming } from "./framing";
 import { createZoom } from "./zoom";
@@ -43,6 +44,8 @@ export interface View {
   celebrate(): void;
   /** Take away any confetti at once, for a new start. */
   clearConfetti(): void;
+  /** Show the marble another way where track hides it. */
+  setSeeThrough(style: SeeThroughStyle): void;
   /** How much detail is drawn at present, in words, for tuning. */
   quality(): string;
 }
@@ -50,6 +53,8 @@ export interface View {
 export interface ViewOptions {
   /** Keep to this one of the LEVELS of quality, instead of adjusting it to how long frames take. */
   level?: number | undefined;
+  /** How to show the marble where track hides it. */
+  seeThrough?: SeeThroughStyle | undefined;
 }
 
 /** Throws when the browser cannot provide WebGL. */
@@ -73,13 +78,15 @@ export function createView(track: Track, options: ViewOptions = {}): View {
   // Everything that turns with the maze ball. Lights stay fixed to the room.
   const mazeBall = new Group();
   let shell = createShell(studio, !!track.ring);
-  const trackModel = createTrackModel(track);
+  const trackModel = createTrackModel(track, options.seeThrough);
   mazeBall.add(shell, trackModel.group);
   if (track.ring) mazeBall.add(createRing(new Color(COLORS[track.ring])));
   scene.add(mazeBall);
 
   const marble = createMarble();
   scene.add(marble.object);
+  let companion = trackModel.companion;
+  if (companion) scene.add(companion);
 
   const confetti = createConfetti(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   scene.add(confetti.object);
@@ -156,7 +163,7 @@ export function createView(track: Track, options: ViewOptions = {}): View {
 
   function reflect() {
     trackModel.seeThrough.whileSolid(() =>
-      marble.reflect(renderer, scene, studio, [shell, floorShadow.object, confetti.object]),
+      marble.reflect(renderer, scene, studio, [shell, floorShadow.object, confetti.object, ...(companion ? [companion] : [])]),
     );
   }
 
@@ -193,6 +200,7 @@ export function createView(track: Track, options: ViewOptions = {}): View {
       trackModel.move(state.parts);
       floorShadow.follow(state.position);
       marble.move(state.marble);
+      companion?.position.copy(state.marble.position);
       trackModel.shadeNear(state.marble.position);
       mazeBall.updateMatrixWorld();
       trackModel.seeThrough.update({
@@ -234,6 +242,14 @@ export function createView(track: Track, options: ViewOptions = {}): View {
       renderer.render(scene, camera);
     },
     zoom: zoom.by,
+    setSeeThrough(style) {
+      if (companion) scene.remove(companion);
+      trackModel.setStyle(style);
+      companion = trackModel.companion;
+      if (companion) scene.add(companion);
+      prepared = false;
+      drawn = "";
+    },
     shellRadius: () =>
       (Math.min(width, height) * FILL * zoom.size()) / 2,
     shellCentre: () => ({ x: (-shift.x * width) / 2, y: (shift.y * height) / 2 }),

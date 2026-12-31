@@ -84,11 +84,10 @@ p {
   -webkit-tap-highlight-color: transparent;
 }
 
-.balls {
+.tabs {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: max(10px, env(safe-area-inset-bottom));
   display: grid;
   justify-items: center;
   gap: 6px;
@@ -97,7 +96,7 @@ p {
   pointer-events: none;
 }
 
-.balls button {
+.tabs button {
   padding: 0;
   width: 40px;
   height: 40px;
@@ -110,14 +109,29 @@ p {
   -webkit-tap-highlight-color: transparent;
 }
 
-.balls button[aria-pressed="true"] {
+.tabs button[aria-pressed="true"] {
   background: #eef0f1;
   color: #30363a;
 }
 
+.balls {
+  bottom: max(4px, env(safe-area-inset-bottom));
+}
+
+.styles {
+  top: max(10px, env(safe-area-inset-top));
+}
+
+.tabs .other {
+  width: auto;
+  height: 28px;
+  padding: 0 12px;
+  font: 13px system-ui, sans-serif;
+}
+
 .report {
   position: fixed;
-  top: max(8px, env(safe-area-inset-top));
+  top: calc(80px + env(safe-area-inset-top));
   left: 8px;
   margin: 0;
   font: 11px ui-monospace, monospace;

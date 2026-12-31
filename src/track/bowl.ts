@@ -143,7 +143,7 @@ export function buildBowl(
   return {
     solid: shape("solid"),
     drawn: shape("drawn"),
-    number: { along: 0, size: Math.min(1.05, 0.56 * (bowl.radius - bowl.hole)) },
+    number: { along: 0, size: Math.min(0.5, 0.32 * (bowl.radius - bowl.hole)) },
     look(marble) {
       const from = subtract(marble, station.at);
       const y = dot(from, up);

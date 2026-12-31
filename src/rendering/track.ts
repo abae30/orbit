@@ -1,9 +1,10 @@
-import { BufferAttribute, BufferGeometry, Color, Group, Mesh } from "three";
+import { BufferAttribute, BufferGeometry, Color, Group, type Material, Mesh, type Object3D, SRGBColorSpace, type Texture } from "three";
 import type { Pose, Vec3 } from "../simulation";
 import { type Piece, type Track, buildTrack } from "../track";
 import { lightBetween } from "./bounce";
 import { createPlastic, createSurroundings } from "./plastic";
-import { type Layers, type SeeThrough, createNearestOnly, createSeeThrough } from "./see-through";
+import { type Layers, type Moment, type SeeThrough, type SeeThroughStyle, createSeeThrough } from "./see-through";
+import { STYLES } from "./see-through-styles";
 
 export const COLORS: Record<Piece["color"], number> = {
   coral: 0xee6651,
@@ -17,6 +18,12 @@ export const COLORS: Record<Piece["color"], number> = {
   steel: 0xb9b8b5,
 };
 
+/** Numbers are the plastic's own color, only a little deeper, or paler where it is dark already. */
+function ink(color: Color): Color {
+  const { h, s, l } = color.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace);
+  return new Color().setHSL(h, s * 0.85, l < 0.4 ? l + 0.08 : l * 0.8, SRGBColorSpace);
+}
+
 export interface TrackModel {
   group: Group;
   /** Place the moving parts, as the simulation's state gives them. */
@@ -25,10 +32,14 @@ export interface TrackModel {
   shadeNear(marble: Vec3): void;
   setShadowSamples(count: number): void;
   /** Clears what hides the marble from the player. */
-  seeThrough: SeeThrough;
+  readonly seeThrough: SeeThrough;
+  /** What goes with the marble in the room, if the style has any such thing. */
+  readonly companion: Object3D | null;
+  /** Show the hidden marble another way. */
+  setStyle(style: SeeThroughStyle): void;
 }
 
-export function createTrackModel(track: Track): TrackModel {
+export function createTrackModel(track: Track, firstStyle: SeeThroughStyle = STYLES[0]!): TrackModel {
   const group = new Group();
   const built = buildTrack(track.sections);
   const parts = built.parts.map(() => new Group());
@@ -36,44 +47,81 @@ export function createTrackModel(track: Track): TrackModel {
   const surroundings = createSurroundings();
   const colors = built.pieces.map((piece) => new Color(COLORS[piece.color]));
   const seen = lightBetween(built.pieces.map((shape, i) => ({ shape, color: colors[i]! })));
-  const plastics = createPlastic(
-    surroundings,
-    built.pieces.map((piece, i) => ({
-      color: colors[i]!,
-      ...extent(piece.strip, 4, 1),
-      seams: piece.seams,
-      metal: piece.color === "steel",
-    })),
-  );
-  const nearestOnly = createNearestOnly(surroundings.marble, surroundings);
-  const layers: Layers[] = [];
+  const finishes = built.pieces.map((piece, i) => ({
+    color: colors[i]!,
+    number: piece.number && { ...piece.number, ink: ink(colors[i]!) },
+    ...extent(piece.strip, 4, 1),
+    seams: piece.seams,
+    metal: piece.color === "steel",
+  }));
+  const meshes: Mesh[] = [];
   for (const [key, indices] of neighbourhoods(built.pieces)) {
-    const mesh = new Mesh(merged(indices.map((i) => ({ piece: built.pieces[i]!, seen: seen[i]!, index: i }))), plastics.whole);
+    const mesh = new Mesh(merged(indices.map((i) => ({ piece: built.pieces[i]!, seen: seen[i]!, index: i }))));
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.name = `track around ${key}`;
-    // After everything solid, the marble included.
-    const nearest = new Mesh(mesh.geometry, nearestOnly);
-    nearest.renderOrder = 10;
-    const clear = new Mesh(mesh.geometry, plastics.clear);
-    clear.renderOrder = 11;
-    clear.receiveShadow = true;
-    nearest.visible = clear.visible = false;
-    mesh.add(nearest, clear);
-    for (const each of [mesh, nearest, clear]) onlyThroughTheShell(each);
-    layers.push({
-      solid: mesh,
-      open(on) {
-        mesh.material = on ? plastics.solid : plastics.whole;
-        nearest.visible = clear.visible = on;
-      },
-    });
+    onlyThroughTheShell(mesh);
+    meshes.push(mesh);
     const { part } = built.pieces[indices[0]!]!;
     (part === null ? group : parts[part]!).add(mesh);
   }
+
+  let discard = () => {};
+  function dress(style: SeeThroughStyle) {
+    discard();
+    const plastics = createPlastic(surroundings, finishes, style);
+    const { uniforms } = plastics;
+    const extra = style.materials({ clear: plastics.clear, uniforms });
+    const layers = meshes.map((mesh): Layers => {
+      mesh.material = plastics.whole;
+      const again = extra.map((material, i) => {
+        const layer = new Mesh(mesh.geometry, material);
+        // After everything solid, the marble included.
+        layer.renderOrder = 10 + i;
+        layer.receiveShadow = true;
+        layer.visible = false;
+        onlyThroughTheShell(layer);
+        return layer;
+      });
+      mesh.clear();
+      if (again.length > 0) mesh.add(...again);
+      return {
+        solid: mesh,
+        open(on) {
+          mesh.material = on ? plastics.solid : plastics.whole;
+          for (const layer of again) layer.visible = on;
+        },
+      };
+    });
+    const materials = new Set<Material>([plastics.whole, plastics.solid, plastics.clear, ...extra]);
+    discard = () => {
+      for (const material of materials) material.dispose();
+      (uniforms.finishes!.value as Texture).dispose();
+    };
+    const seeThrough = createSeeThrough(layers, surroundings, style.reach);
+    return {
+      companion: style.companion?.(uniforms) ?? null,
+      seeThrough: {
+        ...seeThrough,
+        update(moment: Moment) {
+          seeThrough.update(moment);
+          style.update?.(moment, uniforms);
+        },
+      },
+    };
+  }
+  let dressed = dress(firstStyle);
   return {
     group,
-    seeThrough: createSeeThrough(layers, surroundings),
+    get seeThrough() {
+      return dressed.seeThrough;
+    },
+    get companion() {
+      return dressed.companion;
+    },
+    setStyle(style) {
+      dressed = dress(style);
+    },
     move(poses) {
       poses.forEach(({ position, orientation }, i) => {
         parts[i]!.position.copy(position);

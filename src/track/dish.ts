@@ -42,5 +42,5 @@ export function buildDish(station: Station, { radius, wall, gaps }: Dish, color:
     const along = dot(flat, heading);
     return { travelled: along + radius, gap: y - MARBLE_RADIUS, at: add(station.at, flat), heading, up };
   };
-  return { mouldings: [floor, ...walls], number: { along: 0, size: Math.min(1.05, radius * 0.8) }, look, length: 2 * radius };
+  return { mouldings: [floor, ...walls], number: { along: 0, size: Math.min(0.5, radius * 0.4) }, look, length: 2 * radius };
 }

@@ -239,11 +239,11 @@ export interface BuiltTrack {
 /** How far from the middle of the running surface to look for a marble. */
 const REACH = 3;
 /** From the start of a step to the middle of its number, unless three digits need more. */
-const NUMBER_AT = 1;
+const NUMBER_AT = 0.6;
 /** From the start of a step to a long number's first digit. */
 const NUMBER_FROM = 0.2;
 /** Most of a number's height, and the most of the track's width that it takes up. */
-const NUMBER_SIZE = { most: 1.05, share: 0.56 };
+const NUMBER_SIZE = { most: 0.46, share: 0.32 };
 
 /** Where two sections meet, the second reaches back around the first like a socket. */
 const JOINT = { before: 0.42, after: 0.3, thickness: 0.075 };

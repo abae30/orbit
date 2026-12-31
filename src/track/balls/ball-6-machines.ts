@@ -132,7 +132,7 @@ export function pendulum(on: Station, colors: { frame: TrackColor; bob: TrackCol
 
 // ---- The crane ----
 
-export const CRANE = { arm: 2.5, from: 47, swing: 90, ledge: 0.35, weight: 1.75 };
+export const CRANE = { arm: 2.5, from: 47, swing: 90, ledge: 0.35, weight: 1.8 };
 
 /**
  * A cup on a long arm. The marble's weight takes it down in a wide arc to the side, while the
@@ -171,13 +171,13 @@ export function crane(from: Station, side: "left" | "right", colors: { cup: Trac
       steps: 1,
       stations: [floor(near), floor((near + far) / 2), floor(far)],
       // Its outer end goes down.
-      hinge: { at: spot(axle.q, axle.y), axis: scale(ahead, -sign), limits: [0, swing * DEGREE], drag: 9, axle: { from: 0.2, to: 0.85, light: true } },
+      hinge: { at: spot(axle.q, axle.y), axis: scale(ahead, -sign), limits: [0, swing * DEGREE], drag: 60, axle: { from: 0.2, to: 0.85, light: true } },
       mouldings: [
         athwart(cup, far - middle + 0.05, colors.cup, [[-0.8, -0.22], [0.8, -0.22], [0.8, 0.9], [0.65, 1.05], [-0.65, 1.05], [-0.8, 0.9]], 0.16),
         athwart(cup, near - middle - 0.03, colors.cup, box(-0.8, -0.22, 0.8, 0.12), 0.14),
         // The arm, from beneath the cup past the axle to the weight.
         athwart(plane, 0, colors.arm, strip(flat(0.12, -ledge - 0.25), flat(beyond.q, beyond.y), 0.46), 0.3),
-        { color: colors.weight, shape: tube(spot(beyond.q, beyond.y, middle - 0.55), ahead, "steel", 0.12, 0.88, 1.1, 36).shape },
+        { color: colors.weight, shape: tube(spot(beyond.q, beyond.y, middle - 0.55), ahead, "steel", 0.12, 1.15, 1.1, 40).shape },
       ],
     } as Section,
   };
@@ -185,7 +185,7 @@ export function crane(from: Station, side: "left" | "right", colors: { cup: Trac
 
 // ---- The drawbridge ----
 
-export const BRIDGE = { gap: 2.85, up: 72 };
+export const BRIDGE = { gap: 2.85, up: 62 };
 
 /** A bridge that weights on both sides hold up in the marble's way. Pushed against, it goes over and down across the gap. */
 export function drawbridge(from: Station, colors: { bridge: TrackColor; weight: TrackColor; frame: TrackColor }) {
@@ -207,7 +207,7 @@ export function drawbridge(from: Station, colors: { bridge: TrackColor; weight: 
       name: "drawbridge",
       color: colors.bridge,
       steps: 1,
-      stations: [deck(pivot.x - 0.02, 0.05), deck(0.9, 0.3), deck(BRIDGE.gap - 0.2, 0.3)],
+      stations: [deck(pivot.x - 0.23, 0.05), deck(0.9, 0.3), deck(BRIDGE.gap - 0.2, 0.3)],
       hinge: { at: hinge, axis: right, limits: [0, BRIDGE.up * DEGREE], drag: 5, axle: { from: beside - 0.1, to: holds + 0.16, light: true } },
       mouldings: [
         tube(add(hinge, scale(right, -beside - 0.1)), right, colors.bridge, 0.05, 0.17, 2 * beside + 0.2, 20),
@@ -241,7 +241,7 @@ export function drum(at: Vec3, up: Vec3, enters: Vec3, leaves: Vec3, colors: { d
   const top = 1.18;
   const lid = { ...facing, at: place(0, top + 0.5) };
   return {
-    entry: { at: add(at, add(scale(into, -DRUM.dish - 0.12), scale(above, 0.07))), heading: into, up: above, ...lane } as Station,
+    entry: { at: add(at, add(scale(into, -DRUM.dish - 0.12), scale(above, 0.17))), heading: into, up: above, ...lane } as Station,
     exit: { at: place(DRUM.dish + 0.14, -0.05), heading: ahead, up: above, ...lane } as Station,
     sections: [
       {

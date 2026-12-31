@@ -52,12 +52,14 @@ const last = (stations: readonly Station[]) => stations.at(-1)!;
 const RIM = SHELL_RADIUS - 0.02;
 /** A square peg from the back of some track straight out to the shell. */
 function pegged(on: Station, color: TrackColor, wide = 0.75): Moulding {
-  const { place, ahead } = frame(on);
-  const root = place(0, -0.16);
+  const { place, above, right, ahead } = frame(on);
+  const root = place(0, -0.2);
   const out = unit(root);
   const up = unit(subtract(ahead, scale(out, dot(ahead, out))));
-  const start = length(root) + Math.max(0, wide / 2) * Math.abs(dot(out, frame(on).right));
   const half = wide / 2;
+  // Where it leaves aslant, it starts lower, so that no corner of it comes up through the floor.
+  const rises = half * Math.abs(dot(out, right)) + 0.25 * Math.abs(dot(out, ahead)) - 0.1;
+  const start = length(root) + Math.max(0, rises / Math.max(0.3, -dot(out, above)));
   return plate({ at: scale(up, 0.25), heading: out, up }, color, [[-half, start], [half, start], [half, RIM - 0.25], [half - 0.12, RIM], [0.12 - half, RIM], [-half, RIM - 0.25]], [], 0.5);
 }
 const riveted = (on: Station, back = 0): Moulding[] => {
@@ -116,21 +118,21 @@ const toWheel: Section = {
   ),
 };
 /** How far beyond the first straight place the points of the teeth are, on the left and on the right by turns. */
-export const COGS = [0.15, 1.15, 2.15, 3.15];
+export const COGS = [0, 1.65, 3.3];
 {
   // Cog teeth from both walls by turns.
   const [a, b] = [toWheel.stations[2]!, toWheel.stations[3]!];
   const seat = { at: a.at, heading: subtract(b.at, a.at), up: UP };
   toWheel.mouldings = COGS.map((far, i) => {
     const s = i % 2 ? 1 : -1;
-    return plate({ ...seat, at: add(seat.at, scale(UP, 0.72)) }, "purple", [[s * 1.02, far - 0.62], [s * 0.18, far - 0.16], [s * 0.12, far], [s * 0.18, far + 0.16], [s * 1.02, far + 0.62]], [], 0.8);
+    return plate({ ...seat, at: add(seat.at, scale(UP, 0.72)) }, "purple", [[s * 1.02, far - 0.55], [s * 0.18, far - 0.14], [s * 0.12, far], [s * 0.18, far + 0.14], [s * 1.02, far + 0.55]], [], 0.8);
   });
 }
 
 // ---- Upside down: the crane and the top ----
 
 const across = lane([from(wheel.end), { at: add(wheel.end.at, add(scale(INTO, -2.2), v(0, 0.05, 0))), up: DOWN, heading: scale(INTO, -1), lips: [0.6, 0.6] }], usual);
-export const lift = crane(last(across), "left", { cup: "purple", arm: "orange", weight: "lime" });
+export const lift = crane(last(across), "right", { cup: "purple", arm: "orange", weight: "lime" });
 const mid: Section = { name: "ceiling", color: "yellow", steps: 1, stations: across };
 
 /** Beneath the crane's cup when that is down. */
@@ -140,7 +142,7 @@ const catching: Section = {
   name: "crane's landing",
   color: "lime",
   steps: 1,
-  stations: lane([under(-0.35, 5.62, { width: 1.9, lips: [0.8, 0.8] }), under(1.4, 5.78, { width: 1.7, lips: [0.8, 0.8] }), onTop(-4.75, 6, -1.1, { heading: v(-0.1, 0.05, -1) })], usual),
+  stations: lane([under(-0.35, 5.62, { width: 1.9, lips: [0.8, 0.8] }), under(1.4, 5.78, { width: 1.7, lips: [0.8, 0.8] }), onTop(-4.72, 6.02, -0.9, { heading: v(-0.1, 0.05, -1) })], usual),
 };
 catching.mouldings = [athwart(catching.stations[0]!, -0.05, "lime", [[-1.1, -0.3], [1.1, -0.3], [1.1, 0.7], [0.95, 0.85], [-0.95, 0.85], [-1.1, 0.7]], 0.16)];
 
@@ -152,11 +154,12 @@ const rail: Section = {
   stations: lane(
     [
       from(last(catching.stations)),
-      onTop(-4.6, TOP - 0.05, -2, { width: 0.9, lips: [0.22, 0.22] }),
-      onTop(-4.3, TOP, -2.9, RAIL),
-      onTop(-3.6, TOP, -3.9, RAIL),
-      onTop(-2.7, TOP, -4.5, { width: 0.9, lips: [0.22, 0.22] }),
-      onTop(-1.7, TOP, -4.7, { heading: v(1, 0, 0) }),
+      onTop(-4.72, TOP - 0.04, -1.6, { width: 1, lips: [0.12, 0.12] }),
+      onTop(-4.3, TOP, -2.95, { ...RAIL, lips: [0.12, 0.12] }),
+      onTop(-3.75, TOP, -3.7, RAIL),
+      onTop(-3.0, TOP, -4.35, { ...RAIL, lips: [0.12, 0.12] }),
+      onTop(-2.2, TOP, -4.66, { width: 0.95, lips: [0.12, 0.12] }),
+      onTop(-1.55, TOP, -4.75, { heading: v(1, 0, 0) }),
     ],
     usual,
   ),
@@ -164,11 +167,11 @@ const rail: Section = {
 const bridge = drawbridge(last(rail.stations), { bridge: "orange", weight: "purple", frame: "lime" });
 
 const drumAt = v(3.85, TOP + 0.05, -3.15);
-const doors = drum(drumAt, DOWN, v(0.9, 0, 0.42), v(-0.8, 0, 0.6), { dish: "purple", drum: "yellow", hand: "orange" });
+const doors = drum(drumAt, DOWN, v(0.9, 0, 0.42), v(-0.4, 0, 0.92), { dish: "purple", drum: "yellow", hand: "orange" });
 const toDrum: Section = { name: "way to the drum", color: "lime", steps: 1, stations: lane([from(bridge.end), from(doors.entry)], usual) };
 
 /** The dial right under the top: a cup in the middle, and a ring around it that goes three quarters of the way around. */
-const DIAL = { y: 7.7, cup: 1.25, ring: 2.27, width: 1.2 };
+const DIAL = { y: 7.95, cup: 1.25, ring: 2.27, width: 1.2 };
 const dialAt = v(0.1, DIAL.y, 0.3);
 /** Around the dial, in degrees from the right by way of the front. */
 const onDial = (degrees: number, radius: number, y = DIAL.y, rest: Partial<Place> = {}): Place => {
@@ -179,7 +182,7 @@ const overDial: Section = {
   name: "over the dial",
   color: "lime",
   steps: 1,
-  stations: lane([from(doors.exit), onTop(1.0, TOP + 0.05, -0.75, { heading: v(-0.8, 0, 0.6), lips: [0.6, 0.6] })], usual),
+  stations: lane([from(doors.exit), onTop(2.3, TOP + 0.05, -0.55, { heading: v(-0.95, 0, 0.3), lips: [0.6, 0.6] }), onTop(1.0, TOP + 0.05, -0.2, { heading: v(-0.95, 0, 0.3), lips: [0.6, 0.6] })], usual),
 };
 const dialCup: Section = {
   name: "dial",
@@ -196,18 +199,19 @@ const dialRing: Section = {
   steps: 4,
   stations: lane(
     [
-      onDial(DIAL_FROM, DIAL.ring, DIAL.y + 0.05, { lips: [0.7, 0] }),
-      onDial(DIAL_FROM + 32, DIAL.ring, DIAL.y + 0.05, { lips: [0.7, 0] }),
+      onDial(DIAL_FROM, DIAL.ring, DIAL.y + 0.05, { lips: [0, 0.7] }),
+      onDial(DIAL_FROM + 32, DIAL.ring, DIAL.y + 0.05, { lips: [0, 0.7] }),
       // Each tooth rises gently and drops off short.
       ...Array.from({ length: TEETH }, (_, i) => 112 + i * TOOTH).flatMap((degrees) => [
         onDial(degrees, DIAL.ring, DIAL.y + 0.05),
-        onDial(degrees + TOOTH * 0.4, DIAL.ring, DIAL.y - 0.07),
-        onDial(degrees + TOOTH * 0.72, DIAL.ring, DIAL.y - 0.17),
-        onDial(degrees + TOOTH * 0.88, DIAL.ring, DIAL.y - 0.03),
+        onDial(degrees + TOOTH * 0.4, DIAL.ring, DIAL.y - 0.04),
+        onDial(degrees + TOOTH * 0.72, DIAL.ring, DIAL.y - 0.13),
+        onDial(degrees + TOOTH * 0.88, DIAL.ring, DIAL.y - 0.01),
       ]),
       onDial(360, DIAL.ring, DIAL.y + 0.03),
-      onTop(3.2, 7.3, 2.0, { heading: v(0.3, -0.2, 1), lips: [0.5, 0.5] }),
-      onTop(2.6, 6.75, 4.1, { heading: v(-0.75, -0.15, 0.6) }),
+      onTop(3.05, 7.55, 1.9, { heading: v(0.3, -0.3, 1), lips: [0.5, 0.6] }),
+      onTop(3.2, 7.05, 3.2, { heading: v(-0.25, -0.33, 1), lips: [0.5, 0.7], width: 1.4 }),
+      onTop(2.5, 6.6, 4.3, { heading: v(-0.9, -0.15, 0.5), lips: [0.5, 0.7] }),
     ],
     { width: DIAL.width, lips: [0.5, 0.45] },
   ),
@@ -217,7 +221,7 @@ const dialRing: Section = {
   const first = dialRing.stations[0]!;
   dialRing.mouldings = [athwart(first, -0.02, "yellow", [[-0.72, -0.3], [0.72, -0.3], [0.72, 0.7], [-0.72, 0.7]], 0.15)];
 }
-export const BAFFLES = [[2.05, 1], [0.75, -1]] as const;
+export const BAFFLES = [[1.3, 1], [-0.2, -1]] as const;
 const topBend = bend(v(-2.3, TOP + 0.1, 5.1), v(-1, 0, 0), DOWN, 1.75);
 const toHome: Section = {
   name: "top front",
@@ -259,13 +263,18 @@ const spring: Section = {
 };
 const eye = last(spring.stations);
 const LOW = SPRING.x - 1.65;
-const leftBend = bend(v(LOW, 1.25, -4.3), v(0, 0, -1), v(1, 0, 0), 2.05);
+const leftBend = bend(v(LOW, 1.25, -4.3), v(0, 0, -1), v(1, 0, 0), 2.05, { lips: [0.9, 0.9] });
 const through: Section = {
   name: "behind the spring",
   color: "orange",
   steps: 2,
-  stations: lane([onLeft(LOW, eye.at.y, 0.45, { lips: [0.8, 0.8], heading: v(0, 0, -1), width: 1.7 }), onLeft(LOW, eye.at.y, -1.2, { heading: v(0, 0, -1) }), ...leftBend, onBack(-4, 1.25, -6.35, { heading: v(1, 0, 0), width: 1.8, lips: [1, 0.8] })], usual),
+  stations: lane([onLeft(LOW, eye.at.y, 0.45, { lips: [0.95, 0.95], heading: v(0, 0, -1), width: 1.7 }), onLeft(LOW, eye.at.y, -1.2, { heading: v(0, 0, -1), lips: [0.95, 0.95] }), ...leftBend, onBack(-4, 1.25, -6.35, { heading: v(1, 0, 0), width: 1.8, lips: [1, 0.8] })], usual),
 };
+
+{
+  // Where the marble drops on to it, its end is closed.
+  through.mouldings = [athwart(through.stations[0]!, -0.04, "orange", [[-1, -0.3], [1, -0.3], [1, 0.85], [0.85, 1], [-0.85, 1], [-1, 0.85]], 0.16)];
+}
 
 // ---- Along the back ----
 
@@ -276,7 +285,7 @@ const signalled: Section = {
   name: "signal",
   color: "lime",
   steps: 2,
-  stations: lane([from(last(through.stations)), onBack(-2.6, 1.25, BACK, { heading: v(1, 0, 0) }), onBack(-1.3, 1.25, BACK, { heading: v(1, 0.1, 0) }), onBack(-0.1, 1.42, BACK - 0.02, { width: 1.5, lips: [0.6, 0.6], heading: ALONG })], { width: 1.8, lips: [1.1, 1] }),
+  stations: lane([from(last(through.stations)), onBack(-2.6, 1.25, BACK, { heading: v(1, 0, 0) }), onBack(-1.3, 1.25, BACK, { heading: v(1, 0.1, 0), width: 1.55 }), onBack(-0.1, 1.42, BACK - 0.02, { width: 1.12, lips: [0.6, 0.6], heading: ALONG })], { width: 1.8, lips: [1.1, 1] }),
 };
 const semaphore = signal(signalled.stations[1]!, { arm: "purple", weight: "orange", post: "yellow" });
 signalled.mouldings = semaphore.mouldings;
@@ -286,7 +295,7 @@ const rods: Section = {
   color: "purple",
   steps: 2,
   // Their ends reach into the lanes and down into their floors.
-  stations: lane([[-0.6, 0.13], [0.05, 0], [1.6, 0], [3.2, 0], [3.85, 0.13]].map(([far, deep]): Place => ({ at: add(add(RODS[0], scale(ALONG, far!)), v(0, 0, -deep!)), up: v(0, 0, 1), heading: ALONG })), usual),
+  stations: lane([[-0.4, 0.14], [0.05, 0], [1.6, 0], [3.2, 0], [3.85, 0.13]].map(([far, deep]): Place => ({ at: add(add(RODS[0], scale(ALONG, far!)), v(0, 0, -deep!)), up: v(0, 0, 1), heading: ALONG })), usual),
   form: { kind: "rods", apart: 0.78, radius: 0.15 },
   tucked: true,
 };
@@ -308,7 +317,7 @@ const hump: Section = {
   name: "hump",
   color: "orange",
   steps: 2,
-  stations: lane([from(last(offRods.stations)), ...slant(onRight(FAR, 2.55, -3.6), onRight(FAR, 4.35, -0.9), 0.85, 8, { width: 1.3, lips: [0.4, 0.4] }), onRight(FAR - 0.05, 4.4, 0.35, { heading: v(0, -0.6, 0.8), lips: [0.7, 0.45] })], usual),
+  stations: lane([from(last(offRods.stations)), ...slant(onRight(FAR, 2.55, -3.6), onRight(FAR, 4.35, -0.7), 0.36, 8, { width: 1.3, lips: [0.4, 0.4] }), onRight(FAR - 0.05, 4.45, 0.4, { heading: v(0, -0.6, 0.8), lips: [0.7, 0.45] })], usual),
 };
 const beam: Section = {
   name: "beam",
@@ -317,7 +326,7 @@ const beam: Section = {
   stations: lane([from(last(hump.stations)), onRight(FAR, 3.5, 1, { width: 1.1, lips: [0, 0] }), onRight(FAR, 1.6, 2.05, { width: 1.1, lips: [0, 0] }), onRight(FAR, 0.75, 2.6, { heading: v(0, -0.7, 0.75), lips: [0.45, 0.6] })], usual),
 };
 const frontBend = bend(v(FAR, 0.75, 4.2), v(0, 0.35, 1), v(-1, 0, 0), 2);
-const corner: Section = { name: "front corner", color: "lime", steps: 2, stations: lane([from(last(beam.stations)), ...frontBend, onFront(3.7, 2.2, 6.3, { heading: v(-1, 0.1, 0) })], usual) };
+const corner: Section = { name: "front corner", color: "lime", steps: 2, stations: lane([from(last(beam.stations)), ...frontBend, onFront(3.6, 1.55, 6.3, { heading: v(-1, 0.05, 0) })], usual) };
 
 // ---- Down the stairs in front ----
 
@@ -327,7 +336,7 @@ const stairs: Section[] = [0, 1, 2].map((i) => ({
   color: i % 2 ? "yellow" : "orange",
   steps: 1,
   stations: lane(
-    [3.7 - i * TREAD.long + TREAD.lap, 3.7 - (i + 1) * TREAD.long].map((x) => onFront(x, 2.2 + 0.1 * i, 6.3 + (i + 1) * TREAD.drop, { heading: v(-1, 0, 0) })),
+    [3.7 - i * TREAD.long + TREAD.lap, 3.7 - (i + 1) * TREAD.long].map((x) => onFront(x, 1.55 + 0.05 * i, 6.3 + (i + 1) * TREAD.drop, { heading: v(-1, 0, 0) })),
     { width: 1.7, lips: [0.6, 0.6] },
   ),
 }));
@@ -347,7 +356,7 @@ const strap: Section = {
   stations: lane(
     [
       { ...from(lowest), at: add(lowest.at, v(0.25, 0, 0.3)), lips: [0.7, 0.9] },
-      { at: v(-1.75, 1.75, 7.75), up: v(0.1, 0, -1), heading: v(-0.75, -0.65, 0), lips: [0.5, 0.9] },
+      { at: v(-1.75, 1.3, 7.75), up: v(0.1, 0, -1), heading: v(-0.75, -0.75, 0), lips: [0.5, 0.9] },
       inside(-2.45, 0.1, 8, { heading: v(-0.1, -1, 0), lips: [0.5, 0.7] }),
       inside(-2.75, -2.4, 7.6),
       inside(-2.9, -4.9, 6.2),
@@ -420,13 +429,13 @@ const more = (section: Section, ...parts: Moulding[]) => void (section.mouldings
 more(toSeesaw, pegged(toSeesaw.stations[2]!, "yellow"), pegged(toSeesaw.stations[5]!, "yellow"), pegged(rocker.cradle, "purple"));
 more(toWheel, pegged(toWheel.stations[1]!, "yellow"), pegged(toWheel.stations[4]!, "yellow"));
 more(catching, pegged(catching.stations[2]!, "lime"), ...lift.yoke);
-more(toDrum, plate({ at: v(drumAt.x, drumAt.y + 0.2, drumAt.z), heading: v(1, 0, 0), up: UP }, "lime", circle(0, 0, 0.9), [], 0.3), pegged({ at: drumAt, heading: v(-1, 0, 1), up: DOWN, width: 1, rim: 0 }, "lime"));
+more(toDrum, plate({ at: v(drumAt.x, drumAt.y + 0.46, drumAt.z), heading: v(1, 0, 0), up: UP }, "lime", circle(0, 0, 0.9), [], 0.3), pegged({ at: drumAt, heading: v(-1, 0, 1), up: DOWN, width: 1, rim: 0 }, "lime"));
 more(overDial, tube(v(dialAt.x, DIAL.y + 0.1, dialAt.z), UP, "orange", 0.2, 0.62, 2.12, 32), ...[20, 140, 260].map((degrees) => {
   // Spokes beneath, from the cup to the ring around it.
   const out = v(Math.cos((degrees * Math.PI) / 180), 0, Math.sin((degrees * Math.PI) / 180));
   return plate({ at: v(dialAt.x, DIAL.y + 0.5, dialAt.z), heading: out, up: UP }, "orange", [[-0.28, 0.5], [0.28, 0.5], [0.2, 2.75], [-0.2, 2.75]], [], 0.32);
 }));
-more(toHome, pegged(toHome.stations[2]!, "orange"), ...BAFFLES.map(([x, side]) => fence({ at: v(x, TOP + 0.2, 4.95), heading: v(-1, 0, 0.05), up: DOWN }, "purple", [[side * 1.02, 0], [side * -0.12, 0]], 0.85, 0.18)));
+more(toHome, pegged(toHome.stations[2]!, "orange"), ...BAFFLES.map(([x, side]) => fence({ at: v(x, TOP + 0.2, 4.95), heading: v(-1, 0, 0.05), up: DOWN }, "purple", [[side * 1.02, -0.4], [side * 0.12, 0.35]], 0.85, 0.18)));
 more(spring, pegged(spring.stations[9]!, "yellow"));
 more(signalled, pegged(signalled.stations[0]!, "lime"));
 more(offRods, pegged(offRods.stations[3]!, "yellow"));

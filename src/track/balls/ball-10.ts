@@ -174,19 +174,19 @@ const loop: Section = {
 
 // ---- The big wheel at the top ----
 
-const WHEEL = { around: 196, up: 41, far: 6.35 };
+const WHEEL = { around: 191, up: 41, far: 6.35 };
 export const wheel = bigWheel({
   at: scale(out(WHEEL.around, WHEEL.up), WHEEL.far),
   axis: upwards(WHEEL.around, WHEEL.up),
   low: out(WHEEL.around, WHEEL.up),
-  apart: 60,
+  apart: 45,
   colors: { wheel: "purple", spokes: "yellow", board: "lime" },
 });
 const boarding: Section = {
   name: "way up to the wheel",
   color: "yellow",
   steps: 2,
-  stations: track([from(last(loop.stations)), on(175.5, 19, { far: 8.05, lean: 14 }), on(176.5, 29, { far: 7.8, lean: 31 }), from(wheel.entry)], { width: 1.45, lips: [0.6, 0.6] }),
+  stations: track([from(last(loop.stations)), on(175, 20, { far: 8.1, lean: 10 }), on(176.5, 30, { far: 8, lean: 24 }), from(wheel.entry)], { width: 1.45, lips: [0.6, 0.6] }),
   mouldings: [wheel.board],
 };
 
@@ -197,14 +197,14 @@ const cakewalk: Section = {
   name: "cakewalk",
   color: "orange",
   steps: 3,
-  stations: track([from(wheel.exit), sway(213.5, 32, 34, 7.72), sway(214.5, 24, 4, 7.85), sway(216, 16, -14, 7.9), sway(218, 8, 10, 7.9), spot(220.5, 7.42, -0.1, 42, { heading: add(scale(out(222), -0.74), v(0, -0.67, 0)) })], { width: 1.7, lips: [0.85, 0.85] }),
+  stations: track([from(wheel.exit), sway(206, 32, 22, 7.9), sway(209, 24, 3, 7.9), sway(213, 16, -14, 7.9), sway(217, 8, 10, 7.9), spot(220.5, 7.42, -0.1, 42, { heading: add(scale(out(222), -0.74), v(0, -0.67, 0)) })], { width: 1.7, lips: [0.85, 0.85] }),
 };
 const second = home({ color: "purple", out: out(221, 4), down: v(0, -1, 0), leaves: "right", level: 75 });
 const secondHome: Section = { ...second.sections[0]!, name: "second home" };
 
 // ---- Over the humps to the teacup ----
 
-const HUMPS = { from: 243, to: 286, count: 2 };
+const HUMPS = { from: 251, to: 286, count: 2 };
 const humps: Section = {
   name: "humps",
   color: "lime",
@@ -214,7 +214,7 @@ const humps: Section = {
       const swell = 0.17 * (1 - Math.cos(t * HUMPS.count * 2 * Math.PI));
       const lean = 30;
       const around = mix(HUMPS.from, HUMPS.to, t);
-      const flat = spot(around, mix(6.3, 5.75, t), mix(-3.4, -5.25, t), lean);
+      const flat = spot(around, mix(6.05, 5.75, t), mix(-3.05, -5.25, t), lean);
       return { ...flat, at: add(flat.at, scale(flat.up!, swell)) };
     })],
     { width: 1.5, lips: [0.6, 0.6] },

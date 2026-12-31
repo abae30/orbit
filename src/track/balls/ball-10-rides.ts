@@ -155,15 +155,17 @@ export function bigWheel({ at, axis, low, apart, colors }: BigWheelPlace) {
   // `way(90)` is ahead on the plane, and to the right of that lies `down`.
   const flat = (degrees: number, r: number): Flat => [r * Math.cos(degrees * DEGREE), r * Math.sin(degrees * DEGREE)];
   const right = down;
+  /** Where a doorway is narrowest, near the axle. */
+  const narrow = Math.min(side(1.05), apart - 4);
   const doors = [-apart, apart].sort((a, b) => a - b);
   const outline = doors.flatMap((door, i): Flat[] => {
     const next = i + 1 < doors.length ? doors[i + 1]! : doors[0]! + 360;
     const [a, b] = [door + side(size), next - side(size)];
     return [
       flat(door - side(size), size),
-      flat(door - side(1.05), 1.05),
-      ...[-40, 0, 40].map((degrees) => flat(door + degrees, 0.66)),
-      flat(door + side(1.05), 1.05),
+      flat(door - narrow, 1.05),
+      ...[-36, 0, 36].map((degrees) => flat(door + degrees, 0.66)),
+      flat(door + narrow, 1.05),
       ...Array.from({ length: 11 }, (_, k) => flat(mix(a, b, k / 10), size)),
     ].slice(0, -1);
   });

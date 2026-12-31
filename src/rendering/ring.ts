@@ -3,9 +3,10 @@ import { OUTER_RADIUS } from "./shell";
 
 /** How far it reaches out from the shell, half its height, and how round its edges are. */
 const BAND = { out: 1, half: 0.42, round: 0.16 };
-/** It is moulded in this many lengths, with a fine gap between them. */
+/** It is moulded in this many lengths, with a fine groove between them, so deep. */
 const LENGTHS = 10;
-const GAP = 0.004;
+const GAP = 0.003;
+const GROOVE = 0.03;
 
 /** The solid band around the outside of the shell, where a player's hands go. */
 export function createRing(color: Color): Group {
@@ -36,5 +37,9 @@ export function createRing(color: Color): Group {
     length.castShadow = length.receiveShadow = true;
     ring.add(length);
   }
+  // The bottom of the grooves, or the white page would shine through.
+  const middle = (inner + outer) / 2;
+  const within = profile.map(({ x, y }) => new Vector2(x - Math.sign(x - middle) * GROOVE, y - Math.sign(y) * GROOVE));
+  ring.add(new Mesh(new LatheGeometry(within, 160), material));
   return ring;
 }

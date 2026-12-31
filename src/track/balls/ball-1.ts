@@ -1,7 +1,7 @@
 import { type Vec3, add, conjugate, dot, fromUpTo, scale, subtract, unit } from "../../simulation/vector";
 import { type Edges, type Section, type Station, type Track, restingOn } from "../index";
 import { home } from "../moulded";
-import { type Flat, type Moulding, type Plane, arc, circle, fence, plate, rivet, slot, thickened, tube } from "../mouldings";
+import { type Flat, type Moulding, type Plane, arc, circle, fence, plate, rivet, thickened, tube } from "../mouldings";
 import { stairs } from "../obstacles";
 import { moulded } from "../moulded";
 import { type Place, UP, around, beside, between, facing, from, lane, onShell, onwards, out, p, steps, v } from "./ball-1-lanes";
@@ -29,9 +29,9 @@ const firstBend: Section = {
     [
       from(homeOne.end),
       p(-3.3, PLATE, 4.45, { heading: v(-1, 0, -0.1) }),
-      p(-5.5, PLATE, 3.95, { heading: v(-0.85, 0, -0.5) }),
-      p(-7, PLATE, 2.1, { heading: v(-0.3, 0, -0.95) }),
-      p(-7.25, PLATE, 0, { heading: v(0, 0, -1) }),
+      p(-5.6, PLATE, 4.1, { heading: v(-0.85, 0, -0.5) }),
+      p(-7.3, PLATE, 2.1, { heading: v(-0.3, 0, -0.95) }),
+      p(-7.6, PLATE, 0, { heading: v(0, 0.12, -1) }),
     ],
     usual,
   ),
@@ -41,26 +41,26 @@ const leaning = (x: number, y: number, z: number) => ({ up: v(x, y, z) });
 const wave: Section = {
   name: "wavy wall",
   color: "orange",
-  steps: 6,
+  steps: 5,
   stations: lane(
     [
       from(firstBend.stations.at(-1)!),
-      p(-7.05, 0.05, -1.35, { ...leaning(0.2, 1, 0), lips: [0.4, 0.8] }),
-      p(-6, 0.9, -2.3, { ...leaning(0.3, 1, 0.35) }),
-      p(-4.3, 1.75, -2.4, { ...leaning(0.05, 1, 0.35) }),
+      p(-7.25, 0, -1.4, { ...leaning(0.2, 1, 0), lips: [0.4, 0.8] }),
+      p(-6.1, 0.8, -2.35, { ...leaning(0.3, 1, 0.35) }),
+      p(-4.3, 1.65, -2.4, { ...leaning(0.05, 1, 0.35) }),
       p(-2.4, 2.6, -2, { ...leaning(0, 1, 0.32) }),
-      p(-0.5, 3.3, -2.45, { ...leaning(0, 1, 0.3) }),
-      p(1.4, 3.75, -2, { ...leaning(0, 1, 0.27) }),
-      p(3.3, 4.05, -2.4, { ...leaning(-0.05, 1, 0.18) }),
-      p(5.3, 4.2, -1.7, { ...leaning(-0.15, 1, 0.05) }),
-      p(7, 4.12, -2.05, { ...leaning(-0.25, 1, 0.05), lips: [0.35, 1.1], heading: v(0.65, 0, -0.75) }),
-      p(...Object.values(around(113, 8.15, 4.07)) as [number, number, number], { ...leaning(-0.25, 1, 0.1), heading: onwards(113), lips: [0.35, 0.5] }),
+      p(-0.5, 3.5, -2.45, { ...leaning(0, 1, 0.3) }),
+      p(1.4, 3.85, -2, { ...leaning(0, 1, 0.27) }),
+      p(3.3, 4.12, -2.4, { ...leaning(-0.05, 1, 0.18) }),
+      p(5.3, 4.28, -1.7, { ...leaning(-0.15, 1, 0.05) }),
+      p(7, 4.25, -2.05, { ...leaning(-0.25, 1, 0.05), lips: [0.35, 0.85], heading: v(0.65, 0, -0.75) }),
+      p(...Object.values(around(113, 8.05, 4.12)) as [number, number, number], { ...leaning(-0.25, 1, 0.1), heading: onwards(113), lips: [0.35, 0.5] }),
     ],
     { width: 1.3, lips: [0.35, 0.9] },
   ),
 };
 
-const RAIL = { width: 0.42, lips: [0.2, 0.2] as Edges };
+const RAIL = { width: 0.55, lips: [0.2, 0.2] as Edges };
 const railAt = (degrees: number, y: number, extra: Omit<Place, "at"> = RAIL): Place => ({
   at: around(degrees, 8.35, y),
   up: add(UP, scale(out(degrees), -0.27)),
@@ -74,7 +74,7 @@ const rail: Section = {
   stations: lane(
     [
       from(wave.stations.at(-1)!),
-      railAt(121, 4.03, { width: 0.8, lips: [0.08, 0.08] }),
+      railAt(121, 4, { width: 0.8, lips: [0.2, 0.2] }),
       ...steps(126.5, 204, 4).map((degrees) => railAt(degrees, 3.82)),
       railAt(211, 3.72, { width: 1, lips: [0.35, 0.3] }),
     ],
@@ -90,9 +90,9 @@ const tower: Section = {
   stations: lane(
     [
       from(rail.stations.at(-1)!),
-      p(-5.9, 3.1, -5.55, { heading: v(-0.35, -0.35, 0.85), up: v(0.4, 1, -0.1), lips: [0.35, 0.8], width: 1.35 }),
-      p(-5.35, 2.15, -4.5, { heading: v(0.85, -0.5, 0.25), up: v(0.4, 1, -0.2), lips: [0.35, 0.8], width: 1.35 }),
-      p(-3.4, DECK, -4.75, { heading: v(1, -0.05, -0.05), width: 2 }),
+      p(-5.9, 3.2, -5.55, { heading: v(-0.35, -0.35, 0.85), up: v(0.4, 1, -0.1), lips: [0.35, 0.8], width: 1.3 }),
+      p(-5.35, 2.15, -4.5, { heading: v(0.85, -0.5, 0.25), up: v(0.4, 1, -0.2), lips: [0.35, 0.8], width: 1.3 }),
+      p(-3.4, DECK, -4.75, { heading: v(1, -0.05, -0.05), width: 2, lips: [0.9, 0.7] }),
     ],
     usual,
   ),
@@ -102,14 +102,14 @@ const deck: Section = {
   color: "lime",
   steps: 2,
   stations: lane(
-    [from(tower.stations.at(-1)!), p(-2.4, DECK, -4.75, { heading: v(1, 0, 0) }), p(1.2, DECK, -4.75, { heading: v(1, 0, 0) }), { at: around(150, 5.8, DECK), heading: out(150), width: 1.5 }],
-    { width: 2.45, lips: [0.5, 0.5] },
+    [from(tower.stations.at(-1)!), p(-2.4, DECK, -4.75, { heading: v(1, 0, 0), lips: [0.85, 0.65] }), p(1.2, DECK, -4.75, { heading: v(1, 0, 0) }), { at: around(150, 5.8, DECK), heading: out(150), width: 1.5 }],
+    { width: 2.45, lips: [0.65, 0.6] },
   ),
 };
 /** Walls across the deck from alternate sides, for the marble to wind between. */
-export const BAFFLES = [{ x: -2.2, side: -1 }, { x: -0.7, side: 1 }, { x: 0.8, side: -1 }] as const;
+export const BAFFLES = [{ x: -2.45, side: -1 }, { x: -1.05, side: 1 }, { x: 0.35, side: -1 }] as const;
 const BAFFLE = 1.15;
-const STRAP = [facing(150, 46), facing(318, 52)] as const;
+const STRAP = [facing(150, 46), facing(324, 52)] as const;
 const strap: Section = {
   name: "tall strap",
   color: "lime",
@@ -121,14 +121,14 @@ const strap: Section = {
       { at: around(150, 7.15, DECK + 1.5), heading: UP, up: scale(out(150), -1) },
       { at: around(150, 7.15, 4.4), heading: UP, up: scale(out(150), -1) },
       ...steps(0, 1, 4).map((t) => onShell(between(...STRAP, t), 9)),
-      { at: around(318, 6.8, 5.75), up: scale(out(318), -1) },
-      { at: around(318, 6.6, 4.65), heading: add(scale(out(318), -0.8), v(0, -0.6, 0)), up: add(scale(out(318), -0.6), v(0, 0.8, 0)) },
-      { at: around(318, 5.4, 4.2), heading: add(scale(out(318), -1), v(0, -0.05, 0)) },
+      { at: around(324, 7, 5.75), up: scale(out(324), -1) },
+      { at: around(324, 6.95, 4.65), heading: add(scale(out(324), -0.8), v(0, -0.6, 0)), up: add(scale(out(324), -0.6), v(0, 0.8, 0)) },
+      { at: around(324, 5.85, 4.2), heading: add(scale(out(324), -1), v(0, -0.05, 0)) },
     ],
     { width: 1.3, lips: [0.45, 0.45] },
   ),
 };
-const DISH_ONE = around(318, 3.7, 3.7);
+const DISH_ONE = around(324, 4.2, 3.7);
 const dishOne: Section = {
   name: "first dish",
   color: "purple",
@@ -166,9 +166,9 @@ const curl: Section = {
   stations: lane(
     [
       p(4.1, 2.45, 2.95, { heading: v(0.1, -0.2, 1) }),
-      p(4.9, 1.95, 4.3, { heading: v(0.9, -0.25, 0.5), up: v(-0.2, 1, -0.4) }),
-      p(6.3, 1.52, 4.1, { heading: v(0.7, -0.1, -0.7), up: v(-0.3, 1, 0) }),
-      p(6.95, 1.35, 2.75, { heading: v(0.2, -0.1, -1) }),
+      p(4.95, 1.95, 4.6, { heading: v(0.9, -0.25, 0.5), up: v(-0.2, 1, -0.4) }),
+      p(6.25, 1.52, 4.3, { heading: v(0.7, -0.1, -0.7), up: v(-0.3, 1, 0) }),
+      p(6.95, 1.35, 2.75, { heading: v(0.3, -0.05, -1) }),
     ],
     { width: 1.4, lips: [0.4, 0.9] },
   ),
@@ -183,9 +183,9 @@ const toothed: Section = {
   stations: lane(
     [
       from(homeTwo.end),
-      p(2.7, PLATE, 3.1, { heading: v(-1, 0, -0.05) }),
-      p(1.5, PLATE, 2.8, { heading: v(-1, 0, -0.15) }),
-      p(1, PLATE, 2.72, { heading: v(-1, 0, -0.15), lips: [0, 0.4] }),
+      p(2.7, PLATE, 3.45, { heading: v(-1, 0, -0.05) }),
+      p(1.4, PLATE, 3, { heading: v(-1, 0, -0.15) }),
+      p(0.9, PLATE, 2.88, { heading: v(-1, 0, -0.15), lips: [0, 0.4] }),
       p(-1.6, PLATE, 2.35, { heading: v(-1, 0, -0.15), lips: [0, 0.4] }),
       p(-2.2, PLATE, 2.25, { heading: v(-1, 0, -0.2) }),
       p(-3.75, PLATE - 0.1, 1.3, { heading: v(-0.5, -0.05, -0.85) }),
@@ -201,8 +201,12 @@ const arcAt = (radius: number, degrees: number, y: number, way: 1 | -1, extra: O
   heading: scale(onwards(270 - degrees), -way),
   ...extra,
 });
-/** Leaning towards the arcs' middle, so that the marble drops to the next one. */
-const inward = (degrees: number, lean: number) => add(UP, scale(out(270 - degrees), -lean));
+/** Where an arc turns in at its end, to let the marble drop on to the next one beneath. */
+const turnIn = (radius: number, degrees: number, y: number): Place => ({
+  at: add(add(EYE, around(270 - degrees, radius)), v(0, y, 0)),
+  heading: scale(out(270 - degrees), -1),
+  lips: [0.5, 0.5],
+});
 const arcOne: Section = {
   name: "outer arc",
   color: "orange",
@@ -210,11 +214,9 @@ const arcOne: Section = {
   stations: lane(
     [
       from(toothed.stations.at(-1)!),
-      arcAt(4.1, 0, -0.8, 1),
-      ...[35, 70, 100].map((a) => arcAt(4.1, a, -0.8 - a / 300, 1)),
-      arcAt(4.1, 122, -1.22, 1, { lips: [0.4, 0.2], up: inward(122, 0.12) }),
-      arcAt(4.1, 136, -1.27, 1, { lips: [0.4, 0], up: inward(136, 0.3) }),
-      arcAt(4.1, 150, -1.3, 1, { lips: [0.4, 0], up: inward(150, 0.4) }),
+      arcAt(4, 0, -0.8, 1),
+      ...[35, 70, 110].map((a) => arcAt(4, a, -0.8 - a / 300, 1)),
+      turnIn(3.42, 143, -1.3),
     ],
     { width: 1.35, lips: [0.4, 0.4] },
   ),
@@ -224,7 +226,7 @@ const arcTwo: Section = {
   color: "orange",
   steps: 2,
   stations: lane(
-    [arcAt(2.7, 152, -2.2, -1), ...[120, 90, 62].map((a) => arcAt(2.7, a, -2.2 - (150 - a) / 350, -1)), arcAt(2.7, 42, -2.5, -1, { lips: [0.25, 0.4], up: inward(42, 0.1) }), arcAt(2.7, 24, -2.56, -1, { lips: [0, 0.4], up: inward(24, 0.3) }), arcAt(2.7, 3, -2.6, -1, { lips: [0, 0.4], up: inward(3, 0.4) })],
+    [arcAt(2.6, 163, -2.38, -1, { lips: [0.6, 0.4] }), arcAt(2.6, 140, -2.4, -1, { lips: [0.6, 0.4] }), ...[110, 75, 47].map((a) => arcAt(2.6, a, -2.38 - (150 - a) / 400, -1)), turnIn(2.15, 6, -2.72)],
     { width: 1.25, lips: [0.45, 0.4] },
   ),
 };
@@ -233,7 +235,7 @@ const arcThree: Section = {
   color: "orange",
   steps: 1,
   stations: lane(
-    [arcAt(1.35, 3, -3.5, 1), ...[45, 90, 135].map((a) => arcAt(1.35, a, -3.5 - a / 700, 1)), arcAt(1.35, 180, -3.75, 1)],
+    [arcAt(1.35, -34, -3.66, 1, { lips: [0.4, 0.6] }), arcAt(1.35, 10, -3.7, 1, { lips: [0.4, 0.6] }), ...[45, 90, 135].map((a) => arcAt(1.35, a, -3.7 - a / 800, 1)), arcAt(1.35, 180, -3.85, 1)],
     { width: 1.25, lips: [0.45, 0.4] },
   ),
 };
@@ -243,14 +245,13 @@ const stop = (on: Station, side: 1 | -1, height = 0.7): Moulding => {
   const half = on.width / 2 + 0.1;
   return fence({ at: on.at, heading: scale(on.heading, side), up: on.up }, "orange", [[-half, 0], [half, 0]], height, 0.16);
 };
-arcOne.mouldings = [stop(arcOne.stations.at(-1)!, 1)];
-arcTwo.mouldings = [stop(arcTwo.stations[0]!, -1), stop(arcTwo.stations.at(-1)!, 1)];
+arcTwo.mouldings = [stop(arcTwo.stations[0]!, -1)];
 arcThree.mouldings = [stop(arcThree.stations[0]!, -1)];
 
 const low = (degrees: number, up: number, extra: Omit<Place, "at"> & { level?: number } = {}) => onShell(facing(degrees, up), 9, extra);
-const ring = (degrees: number, y: number, extra: Omit<Place, "at"> = {}): Place => ({ at: around(degrees, 7.9, y), heading: scale(onwards(degrees), -1), ...extra });
+const ring = (degrees: number, y: number, extra: Omit<Place, "at"> = {}): Place => ({ at: around(degrees, 7.65, y), heading: scale(onwards(degrees), -1), ...extra });
 /** Leaning a little inwards, as a banked road does. */
-const tipped = (degrees: number) => add(UP, scale(out(degrees), -0.15));
+const tipped = (degrees: number, lean = 0.35) => add(UP, scale(out(degrees), -lean));
 const wayOut: Section = {
   name: "way out",
   color: "yellow",
@@ -258,10 +259,10 @@ const wayOut: Section = {
   stations: lane(
     [
       from(arcThree.stations.at(-1)!),
-      p(1.4, -3.95, 1.6),
-      p(1.75, -4.2, 3.7),
-      p(2.95, -4.4, 5.6, { heading: v(0.75, -0.05, 0.7), up: v(-0.1, 1, -0.1), lips: [0.35, 0.7] }),
-      low(40, -30, { level: 0.3, lips: [0.35, 0.8], heading: onwards(42) }),
+      p(1.7, -4, 1.6),
+      p(2.8, -4.2, 3.6, { heading: v(0.5, -0.1, 0.9) }),
+      p(4.3, -4.4, 4.95, { heading: v(0.88, -0.05, 0.4), up: v(-0.1, 1, -0.1), lips: [0.35, 0.7] }),
+      low(52, -30, { level: 0.3, lips: [0.35, 0.8], heading: onwards(55) }),
     ],
     usual,
   ),
@@ -270,29 +271,31 @@ const wall: Section = {
   name: "low wall",
   color: "yellow",
   steps: 3,
-  stations: lane([from(wayOut.stations.at(-1)!), low(56, -30), low(75, -29), low(94, -30)], { width: 1.3, lips: [0.45, 0.45] }),
+  stations: lane([from(wayOut.stations.at(-1)!), low(68, -30), low(82, -29), low(94, -30)], { width: 1.3, lips: [0.45, 0.45] }),
 };
-const LOW = [facing(140, -56), facing(312, -42)] as const;
+const LOW = [facing(150, -56), facing(318, -44)] as const;
+const RODS = { from: 256, to: 229, y: -4 };
 const under: Section = {
   name: "low strap",
   color: "lime",
-  steps: 6,
+  steps: 5,
   stations: lane(
     [
       from(wall.stations.at(-1)!),
-      low(114, -35),
-      low(130, -45),
+      low(114, -33),
+      low(136, -42),
       ...steps(0, 1, 5).map((t) => onShell(between(...LOW, t), 9)),
-      low(305, -30, { lips: [0.6, 0.45] }),
-      low(293, -25.5, { level: 0.2, lips: [0.75, 0.45] }),
-      ring(284, -3.9, { up: add(UP, scale(out(284), -0.75)), lips: [0.95, 0.4] }),
-      ring(276, -4, { up: add(UP, scale(out(276), -0.4)), lips: [0.9, 0.4] }),
-      ring(267, -4, { up: tipped(267), lips: [0.75, 0.4] }),
+      low(315.3, -36),
+      low(308, -30, { lips: [0.6, 0.45] }),
+      low(298, -28, { level: 0.1, lips: [0.75, 0.45] }),
+      ring(286, -3.95, { up: tipped(286, 0.8), lips: [0.95, 0.4] }),
+      ring(275, -4, { up: tipped(275, 0.65), lips: [0.95, 0.4] }),
+      ring(265, -4, { up: tipped(265, 0.5), lips: [0.85, 0.4] }),
+      ring(RODS.from, -4, { up: tipped(RODS.from), lips: [0.7, 0.4] }),
     ],
     { width: 1.3, lips: [0.45, 0.45] },
   ),
 };
-const RODS = { from: 267, to: 236, y: -4 };
 const rods: Section = {
   name: "twin rods",
   color: "purple",
@@ -302,8 +305,8 @@ const rods: Section = {
   form: { kind: "rods", apart: 0.62, radius: 0.14 },
   tucked: true,
 };
-const offRods: Section = { name: "way off the rods", color: "lime", steps: 1, stations: lane([ring(RODS.to, -4.04, { up: tipped(RODS.to) }), ring(RODS.to - 5, -4.04), ring(RODS.to - 11, -4.04)], usual) };
-const flight = moulded(stairs({ ...offRods.stations.at(-1)!, lips: undefined, rim: 0.4 }, { side: "right", turn: 22, steps: 4, rim: 0.3, width: 1.5 }), { colors: { "off-white": "orange" } });
+const offRods: Section = { name: "way off the rods", color: "lime", steps: 1, stations: lane([ring(RODS.to, -4.04, { up: tipped(RODS.to) }), ring(RODS.to - 6, -4.04, { up: tipped(RODS.to - 6, 0.15) }), ring(RODS.to - 12, -4.04)], usual) };
+const flight = moulded(stairs({ ...offRods.stations.at(-1)!, lips: undefined, rim: 0.4 }, { side: "right", turn: 22, drop: 0.34, steps: 4, rim: 0.3, width: 1.5 }), { colors: { "off-white": "orange" } });
 const last = flight.end;
 /** The round cup at the end. */
 const CUP = 1.1;
@@ -358,18 +361,18 @@ function dress() {
   /** Part of a ring around the middle, between two directions. */
   const band = (inner: number, outer: number, a: number, b: number): Flat[] => [...arc(0, 0, outer, a - 90, b - 90), ...arc(0, 0, inner, b - 90, a - 90)];
   const pin = (degrees: number): Moulding =>
-    plate({ at: v(0, PLATE + 0.1, 0), heading: out(degrees), up: UP }, "yellow", [[-0.42, 8.1], [0.42, 8.1], [0.42, 9.86], [-0.42, 9.86]], [], 0.6);
+    plate({ at: v(0, PLATE + 0.1, 0), heading: out(degrees), up: UP }, "yellow", [[-0.2, 7.95], [0.2, 7.95], [0.2, 9.88], [-0.2, 9.88]], [], 0.6);
   give(
     firstBend,
-    plate(level, "yellow", band(6.9, 8.6, -86, -16), [slot(0, 0, 7.95, 0.75, -165, -118)]),
-    plate(level, "yellow", band(6.95, 8.6, 14, 62), [slot(0, 0, 7.75, 0.7, -69, -36)]),
+    plate(level, "yellow", band(7.6, 7.98, -64, -17)),
+    plate(level, "yellow", band(7.6, 7.98, 16, 58)),
     // From the first bend to the toothed lane.
-    plate(level, "yellow", [flat(-6.6, 3.2), flat(-4.8, 4), flat(-2.6, 4.4), flat(-1.6, 2.9), flat(-3.2, 1.9), flat(-6.6, 1.2)], [circle(-3.1, -3.25, 0.62), slot(-4.5, -4.2, 1.6, 0.75, 215, 268)]),
-    fence(level, "yellow", circle(-3.1, -3.25, 0.74).concat([[-2.36, -3.25]]), 0.35, 0.14),
-    ...[-62, -28, 24, 52].map(pin),
+    plate(level, "yellow", [flat(-3.7, 4), flat(-2.2, 4.2), flat(-2, 2.6), flat(-3.6, 2)], [circle(-2.95, -3.2, 0.55)]),
+    fence(level, "yellow", circle(-2.95, -3.2, 0.67).concat([[-2.38, -3.2]]), 0.35, 0.14),
+    ...[-58, -30, 28, 52].map(pin),
     ...hoopOn(firstBend.stations[1]!),
-    rivet(v(-3.4, PLATE - 0.02, 7.3), UP),
-    rivet(v(3.4, PLATE - 0.02, 7.3), UP),
+    rivet(around(-27, 7.8, PLATE - 0.02), UP, 0.2),
+    rivet(around(25, 7.8, PLATE - 0.02), UP, 0.2),
   );
 
   // On both sides of the start, its two other notches.
@@ -379,8 +382,8 @@ function dress() {
     start,
     ...[-1, 1].flatMap((side) => {
       const profile = (floor: number): Flat[] =>
-        ([[1.62, -0.4], [3.16, -0.4], [3.16, 1.25], [2.95, 1.25], [2.9, floor + 0.1], [2.8, floor], [1.98, floor], [1.88, floor + 0.1], [1.83, 1.25], [1.62, 1.25]] as const).map(([x, y]): Flat => [side * x, y]);
-      return [plate(forwards(FRONT), "yellow", profile(0.75), [], 0.35), plate(forwards(FRONT - 0.35), "yellow", profile(0.2), [], 1.15)];
+        ([[1.6, -0.4], [2.95, -0.4], [2.95, 1.25], [2.75, 1.25], [2.7, floor + 0.1], [2.6, floor], [1.95, floor], [1.85, floor + 0.1], [1.8, 1.25], [1.6, 1.25]] as const).map(([x, y]): Flat => [side * x, y]);
+      return [plate(forwards(FRONT), "yellow", profile(0.75), [], 0.35), plate(forwards(FRONT - 0.35), "yellow", profile(0.2), [], 0.6)];
     }),
   );
 
@@ -391,7 +394,7 @@ function dress() {
   give(
     deck,
     plate(roof, "lime", [flat(1.3, -5.8), ...face.slice(0), flat(-3.4, -5.8)], [circle(-2.1, 6.6, 0.38)]),
-    fence({ ...level, at: v(0, -1.6, 0) }, "lime", [flat(1, -5.7), ...face, flat(-3.3, -5.7)], DECK + 1.6 - 0.1, 0.24),
+    fence({ ...level, at: v(0, -1.6, 0) }, "lime", [flat(1, -5.7), ...face, flat(-3.25, -5.7)], DECK + 1.6 - 0.1, 0.24),
     tube(v(-2.1, DECK - 0.04, -6.6), UP, "lime", 0.38, 0.56, 0.42),
     fence(roof, "lime", [flat(0.6, -6.9), flat(-0.6, -6.6), flat(-1.1, -7.2)], 0.3, 0.15),
     ...BAFFLES.map(({ x, side }) => {
@@ -400,6 +403,9 @@ function dress() {
     }),
     ...lugs(strap.stations[0]!, "lime", 0.35),
   );
+
+  // It stops a marble that comes off the curl too fast.
+  give(secondStart, fence(homeTwo.hollow, "yellow", [[1.12, -0.9], [1.14, 0.2], [1.08, 0.8]], 1.7, 0.18));
 
   // Teeth along the open edge of the lane across the plate.
   const edge = toothed.stations.slice(2, 4) as [Station, Station];

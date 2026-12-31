@@ -1,2 +1,415 @@
-/** To be made. */
-export { ball, name } from "./ball-5";
+import { SHELL_RADIUS } from "../../dimensions";
+import { type Vec3, add, conjugate, cross, dot, fromUpTo, length, scale, subtract, unit } from "../../simulation/vector";
+import { type Section, type Station, type Track, type TrackColor, restingOn } from "../index";
+import { home, moulded } from "../moulded";
+import { type Moulding, type Plane, fence, plate, rivet, tube } from "../mouldings";
+import { seesaw } from "../mainstays";
+import { swingingCarrier } from "../moving-obstacles";
+import { turnedSolid } from "../shapes";
+import { frame } from "./ball-4-machines";
+import { type Place, type Shape, UP, bigWheel, bumper, coconuts, from, mix, on, onwards, out, rollingBarrel, row, sum, track, upwards, v, walk } from "./ball-10-rides";
+
+/**
+ * The fairground. Rides stand all around the inside of the shell, and the marble goes up to one
+ * and down the next: slalom and tunnel, over the top through the barrel, down the pinball table,
+ * past the coconuts, around the little loop and into the big wheel; from the second home over
+ * the humps, around the teacup, up with the swing and across the tightrope. Then it goes in over
+ * the top to the helter-skelter in the middle, into the whirl and down the cups.
+ *
+ * Directions around the ball are in degrees from the front: 90 is right, 180 back, 270 left.
+ */
+export const name = "The fairground";
+
+const DEGREE = Math.PI / 180;
+const lane: Shape = { width: 1.5, lips: [0.5, 0.5] };
+const last = <T>(list: readonly T[]): T => list.at(-1)!;
+
+const RIM = SHELL_RADIUS - 0.02;
+/** A square peg from some plastic straight out to the shell. It starts at `root`, which should lie inside that plastic. */
+function peg(root: Vec3, color: TrackColor, facing: Vec3 = UP, wide = 0.8, thick = 0.5): Moulding {
+  const way = unit(root);
+  const up = unit(subtract(facing, scale(way, dot(facing, way))));
+  const [half, near] = [wide / 2, length(root)];
+  return plate({ at: scale(up, thick / 2), heading: way, up }, color, [[-half, near], [half, near], [half, RIM - 0.25], [half - 0.12, RIM], [0.12 - half, RIM], [-half, RIM - 0.25]], [], thick);
+}
+/** The same from beneath the floor of some track. */
+const pegged = (station: Station, color: TrackColor, wide = 0.8) => peg(frame(station).place(0, -0.22), color, station.heading, wide);
+/** A pair of rivets side by side through the floor of some track, seen from behind it. */
+const riveted = (station: Station, back = 0, deep = 0.3): Moulding[] => {
+  const { place, above } = frame(station);
+  return [0.42, -0.42].map((aside) => rivet(place(back, -deep, aside), scale(above, -1), 0.2));
+};
+/** A hoop that stands over some track, for the marble to pass through. */
+const hoop = (station: Station, color: TrackColor, inner = 1.02, long = 0.4): Moulding => {
+  const { place, ahead } = frame(station);
+  return tube(place(-long / 2, 0.42), ahead, color, inner, inner + 0.17, long, 36);
+};
+const floorOf = (station: Station): Plane => ({ at: station.at, heading: station.heading, up: station.up });
+
+/** A place by its direction, how far out from the upright axis and how high, with a floor that leans in by so many degrees: 0 is level, 90 a wall. */
+const spot = (around: number, far: number, y: number, leans = 0, rest: Partial<Place> = {}): Place => ({
+  at: add(scale(out(around), far), v(0, y, 0)),
+  up: add(scale(UP, Math.cos(leans * DEGREE)), scale(out(around), -Math.sin(leans * DEGREE))),
+  ...rest,
+});
+
+// ---- Home, low in front, and the slalom up to the tunnel ----
+
+const start = home({ color: "yellow", out: out(-9, -30), down: v(0, -1, 0), leaves: "right", level: 60 });
+const slalomAt = [on(35, -41, { far: 8.05 }), on(37.5, -30), on(38.5, -19)];
+const slalom: Section = {
+  name: "slalom",
+  color: "yellow",
+  steps: 4,
+  stations: track(
+    [from(start.end), { at: v(1.75, -6.2, 3.85), up: v(-0.1, 1, -0.2), heading: v(0.96, -0.02, 0.28), width: 1.7 }, ...slalomAt.map((place) => ({ ...place, width: 2.5 })), on(38, -9, { width: 1.5 })],
+    { width: 2.5, lips: [0.55, 0.55] },
+  ),
+};
+slalom.mouldings = [
+  ...[2, 3, 4].map((i, k) => {
+    const side = k % 2 ? -1 : 1;
+    return fence(floorOf(slalom.stations[i]!), "purple", [[side * 1.3, 0.15], [side * 0.5, 0], [side * 0.02, -0.12]], 0.6, 0.3);
+  }),
+  pegged(slalom.stations[3]!, "yellow", 1),
+];
+
+// ---- Ghost train: a tunnel ----
+
+const tunnel: Section = {
+  name: "ghost train",
+  color: "purple",
+  steps: 3,
+  stations: track([from(last(slalom.stations)), on(38, -9), on(35.5, 1, { lean: 12 }), on(37.5, 11, { lean: -12 }), on(35.5, 21, { lean: 8 }), on(34, 30)], lane),
+};
+tunnel.mouldings = [
+  ...[1, 2, 3, 4].map((i) => hoop(tunnel.stations[i]!, i % 2 ? "orange" : "lime", 1.0, 0.75)),
+  ...riveted(tunnel.stations[0]!, 0.4),
+];
+
+// ---- Over the top by the rolling barrel ----
+
+const BARREL_AT = { around: 70, up: 52 };
+const barrelMiddle = scale(out(BARREL_AT.around, BARREL_AT.up), 8.3);
+const barrel = rollingBarrel({
+  at: add(barrelMiddle, scale(onwards(BARREL_AT.around), -1.78)),
+  heading: onwards(BARREL_AT.around),
+  up: scale(out(BARREL_AT.around, BARREL_AT.up), -1),
+  colors: { barrel: "lime", bands: "orange", holds: "purple" },
+});
+const onTop: Section = {
+  name: "up to the barrel",
+  color: "yellow",
+  steps: 1,
+  stations: track([from(last(tunnel.stations)), on(34, 30), on(37, 42), from(barrel.entry)], { width: 1.5, lips: [0.55, 0.55] }),
+  mouldings: [...barrel.hoops, ...[-1.1, 1.1].map((x) => peg(add(scale(out(BARREL_AT.around, BARREL_AT.up), 8.8), scale(onwards(BARREL_AT.around), x)), "purple", onwards(BARREL_AT.around), 0.5, 0.3))],
+};
+
+// ---- Down the pinball table ----
+
+const TABLE = { around: 108, up: 3, far: 7.2, half: 3.4, width: 4 };
+const tableOut = out(TABLE.around, TABLE.up);
+const tableDown = scale(upwards(TABLE.around, TABLE.up), -1);
+/** On the table: so far down from its middle and to the right of the marble. */
+export const onTable = (x: number, y: number): Vec3 => sum(scale(tableOut, TABLE.far), scale(tableDown, y), scale(cross(tableDown, scale(tableOut, -1)), x));
+const table = (y: number, width = TABLE.width): Place => ({ at: onTable(0, y), up: scale(tableOut, -1), heading: tableDown, width });
+const tablePlane: Plane = { at: onTable(0, 0), heading: tableDown, up: scale(tableOut, -1) };
+const pinball: Section = {
+  name: "pinball",
+  color: "orange",
+  steps: 5,
+  stations: track(
+    [from(barrel.exit), { ...on(103.5, 46.5, { far: 8.4 }), heading: subtract(onwards(103.5), upwards(103.5, 46.5)) }, { ...on(108, 37, { far: 8.25 }), heading: scale(upwards(108, 37), -1) }, table(-TABLE.half, 1.8), table(-TABLE.half + 0.8), table(TABLE.half - 0.4), table(TABLE.half + 0.4, 3.6), table(TABLE.half + 0.9, 1.6)],
+    { width: 1.6, lips: [0.6, 0.6] },
+  ),
+  mouldings: [
+    ...([[0, -1.75, 0.5, "purple"], [-1.1, 0, 0.42, "lime"], [1.1, 0, 0.42, "yellow"], [0, 1.6, 0.34, "purple"]] as const).map(([x, y, r, color]) => bumper(tablePlane, [x, y], r, color)),
+    // Two flippers lead to the way out.
+    ...[1, -1].map((side) => fence(tablePlane, "yellow", [[side * 1.95, 2.35], [side * 0.78, 3.35]], 0.55, 0.24)),
+    peg(onTable(0, 0.6), "orange", UP, 1.2, 0.6),
+  ],
+};
+
+// ---- Three terraces around the bottom, behind on the right ----
+
+const TREAD: Shape = { width: 1.9, lips: [0.6, 0.6] };
+const terrace = (i: number, color: TrackColor, places: Place[]): Section => ({ name: `terrace ${i}`, color, steps: 1, stations: track(places, TREAD) });
+const terraces = [
+  terrace(1, "lime", [spot(108.5, 7.68, -3.85, 64, { heading: tableDown }), spot(112, 6.9, -4.85, 45), spot(123, 6.1, -5.3, 32)]),
+  terrace(2, "yellow", [spot(121.5, 6.0, -5.72, 34, { heading: onwards(121) }), spot(139, 5.75, -5.8, 36, { heading: onwards(139) })]),
+  terrace(3, "lime", [spot(136.5, 5.8, -6.18, 38, { heading: onwards(136) }), ...walk(146, -47, 88, [{ go: 2.8, turn: -88 }], 8.35)]),
+];
+terraces[2]!.mouldings = [pegged(terraces[2]!.stations[2]!, "lime", 1)];
+
+// ---- The coconut shy, and the little loop ----
+
+const shyLane = track([from(last(terraces[2]!.stations)), on(161.5, -25, { width: 2.7 }), on(161, -18, { width: 2.7 }), on(160, -10, { width: 2.7 }), on(159, -1, { width: 1.4 })], { width: 1.7, lips: [0.6, 0.6] });
+const shyOne = coconuts(shyLane[1]!, [-0.62, 0.62], { frame: "yellow", coconut: "purple" });
+const shyTwo = coconuts(shyLane[3]!, [0], { frame: "yellow", coconut: "purple" });
+const shy: Section = {
+  name: "coconut shy",
+  color: "orange",
+  steps: 3,
+  stations: shyLane,
+  mouldings: [...shyOne.frame, shyOne.bar, ...shyTwo.frame, shyTwo.bar, pegged(shyLane[2]!, "orange", 1)],
+};
+
+const LOOP = { around: 158, up: 11, radius: 1.7, shift: 2.1 };
+const loopAt = on(LOOP.around, LOOP.up);
+const looped = (degrees: number): Place => {
+  const [sin, cos] = [Math.sin(degrees * DEGREE), Math.cos(degrees * DEGREE)];
+  const [ahead, above] = [upwards(LOOP.around, LOOP.up), loopAt.up!];
+  return {
+    at: sum(loopAt.at, scale(above, LOOP.radius * (1 - cos)), scale(ahead, LOOP.radius * sin), scale(onwards(LOOP.around), (LOOP.shift * degrees) / 360)),
+    up: add(scale(above, cos), scale(ahead, -sin)),
+    heading: sum(scale(ahead, cos), scale(above, sin), scale(onwards(LOOP.around), LOOP.shift / (2 * Math.PI * LOOP.radius))),
+  };
+};
+const loop: Section = {
+  name: "little loop",
+  color: "lime",
+  steps: 4,
+  stations: track([from(last(shyLane)), ...row(12, (t) => looped(360 * t))], { width: 1.4, lips: [0.55, 0.55] }),
+};
+
+// ---- The big wheel at the top ----
+
+const WHEEL = { around: 192, up: 41, far: 6.35 };
+export const wheel = bigWheel({
+  at: scale(out(WHEEL.around, WHEEL.up), WHEEL.far),
+  axis: upwards(WHEEL.around, WHEEL.up),
+  low: out(WHEEL.around, WHEEL.up),
+  apart: 60,
+  colors: { wheel: "purple", spokes: "yellow", board: "lime" },
+});
+const boarding: Section = {
+  name: "way up to the wheel",
+  color: "yellow",
+  steps: 2,
+  stations: track([from(last(loop.stations)), on(173, 19, { far: 8.05, lean: 14 }), on(172, 29, { far: 7.8, lean: 31 }), from(wheel.entry)], { width: 1.45, lips: [0.6, 0.6] }),
+  mouldings: [wheel.board],
+};
+
+// ---- The cakewalk down to the second home ----
+
+const sway = (around: number, up: number, lean: number, far: number): Place => on(around, up, { lean, far });
+const cakewalk: Section = {
+  name: "cakewalk",
+  color: "orange",
+  steps: 3,
+  stations: track([from(wheel.exit), sway(210, 32, 34, 7.72), sway(212, 24, 4, 7.85), sway(214, 16, -17, 7.9), sway(217, 8, 12, 7.9), spot(220.5, 7.42, -0.1, 42, { lips: [0.7, 0.7] })], { width: 1.7, lips: [0.6, 0.6] }),
+};
+const second = home({ color: "purple", out: out(221, 4), down: v(0, -1, 0), leaves: "right", level: 75 });
+const secondHome: Section = { ...second.sections[0]!, name: "second home" };
+
+// ---- Over the humps to the teacup ----
+
+const HUMPS = { from: 243, to: 286, count: 2 };
+const humps: Section = {
+  name: "humps",
+  color: "lime",
+  steps: 3,
+  stations: track(
+    [from(second.end), ...row(HUMPS.count * 6, (t) => {
+      const swell = 0.17 * (1 - Math.cos(t * HUMPS.count * 2 * Math.PI));
+      const lean = 30;
+      const around = mix(HUMPS.from, HUMPS.to, t);
+      const flat = spot(around, mix(6.3, 5.75, t), mix(-3.4, -5.25, t), lean);
+      return { ...flat, at: add(flat.at, scale(flat.up!, swell)) };
+    })],
+    { width: 1.5, lips: [0.6, 0.6] },
+  ),
+};
+
+const teacupAt = spot(320, 5.0, -5.5, 34);
+/** Its way out leads straight up the side of the shell. */
+const teacupFrame = frame({ at: teacupAt.at, up: teacupAt.up!, heading: out(320) });
+const TEACUP = { radius: 1.85, wall: 0.75, entry: 95 };
+{
+  // The way in, just over the edge of its floor.
+  const { way, place, above } = teacupFrame;
+  const [cos, sin] = [Math.cos(TEACUP.entry * DEGREE), Math.sin(TEACUP.entry * DEGREE)];
+  const end: Place = { at: place(1.8 * cos, 0.08, 1.8 * sin), up: above, heading: way(-cos, 0, -sin), width: 1.4, lips: [0.6, 0.6] };
+  humps.stations = [...humps.stations, ...track([from(last(humps.stations)), end], lane).slice(1)];
+}
+const teacup: Section = {
+  name: "teacup",
+  color: "purple",
+  steps: 1,
+  stations: [{ at: teacupAt.at, up: teacupFrame.above, heading: teacupFrame.ahead, width: 1.5, rim: 0, lips: [0, 0] }],
+  form: { kind: "dish", radius: TEACUP.radius, wall: TEACUP.wall, gaps: [{ at: 0, wide: 56 }, { at: TEACUP.entry, wide: 58 }] },
+  mouldings: [tube(teacupFrame.place(0, -0.05), teacupFrame.above, "yellow", 0.34, 0.56, 0.75, 28)],
+};
+
+// ---- Up with the swing, and over the tightrope ----
+
+const swingFrom = track([{ at: teacupFrame.place(TEACUP.radius + 0.22, -0.06), up: teacupFrame.above, heading: teacupFrame.ahead }, on(320, -30), on(320, -23)], lane);
+const rising: Section = { name: "way up to the swing", color: "yellow", steps: 1, stations: swingFrom };
+const swing = moulded(swingingCarrier(last(swingFrom), { colors: { track: "orange", cradle: "lime" }, lip: 0.16 }), { colors: { "off-white": "purple" } });
+
+const swungTo = (Math.asin(unit(swing.end.at).y) * 180) / Math.PI;
+const ROPE = { around: 320, from: swungTo + 1, to: 53 };
+const ropeAt = (up: number, deeper = 0) => on(ROPE.around, up, { far: mix(length(swing.end.at), 8.2, (up - swungTo) / (ROPE.to - swungTo)) + deeper });
+const tightrope: Section = {
+  name: "tightrope",
+  color: "purple",
+  steps: 1,
+  stations: track([ropeAt(ROPE.from - 4, 0.13), ...[0, 0.5, 1].map((t) => ropeAt(mix(ROPE.from, ROPE.to, t))), ropeAt(ROPE.to + 3, 0.13)], lane),
+  form: { kind: "rods", apart: 0.8, radius: 0.15 },
+  tucked: true,
+};
+
+// ---- In over the top to the helter-skelter ----
+
+/** The middle of the tower, a little to the front of the ball's own. */
+const HUB = v(-0.3, 0, 0.8);
+/** A place around the tower, as `spot` is around the middle of the ball. */
+const about = (...args: Parameters<typeof spot>): Place => {
+  const place = spot(...args);
+  return { ...place, at: add(place.at, HUB) };
+};
+const SLIDE = { around: 480, turns: 2.3, top: 4.1, bottom: -0.8, narrow: 1.95, broad: 2.75 };
+const over: Section = {
+  name: "over the top",
+  color: "yellow",
+  steps: 3,
+  stations: track(
+    [
+      ...walk(ROPE.around, ROPE.to, 0, [{ go: 1.7, turn: 70, places: 1 }], 8.3),
+      ...[0.17, 0.34, 0.51, 0.68, 0.84].map((t) => about(mix(340, SLIDE.around, t), mix(3.05, SLIDE.narrow, t), mix(7.4, SLIDE.top, t), mix(152, 6, t))),
+      about(SLIDE.around, SLIDE.narrow, SLIDE.top, 6, { heading: add(onwards(SLIDE.around), v(0, (SLIDE.bottom - SLIDE.top) / SLIDE.turns / (2 * Math.PI * SLIDE.narrow), 0)) }),
+    ],
+    { width: 1.5, lips: [0.6, 0.6] },
+  ),
+};
+const slide: Section = {
+  name: "helter-skelter",
+  color: "orange",
+  steps: 8,
+  stations: track(
+    [
+      from(last(over.stations)),
+      ...row(Math.round(SLIDE.turns * 12), (t) => about(SLIDE.around + 360 * SLIDE.turns * t, mix(SLIDE.narrow, SLIDE.broad, t), mix(SLIDE.top, SLIDE.bottom, t), 6)).slice(1),
+      ...[30, 60].map((more) => about(SLIDE.around + 360 * SLIDE.turns + more, SLIDE.broad - more / 90, SLIDE.bottom - more / 200, 4)),
+    ],
+    { width: 1.5, lips: [0.3, 0.85] },
+  ),
+};
+/** The tower that it winds around, in stripes, wider below, with a roof and a mast. */
+const tower: Moulding[] = [];
+{
+  const [top, bottom] = [SLIDE.top + 1.1, SLIDE.bottom + 1.3];
+  const wide = (y: number) => mix(SLIDE.narrow, SLIDE.broad, (SLIDE.top - y) / (SLIDE.top - SLIDE.bottom)) - 0.8;
+  const bands = 6;
+  for (let i = 0; i < bands; i++) {
+    const [a, b] = [mix(bottom, top, i / bands), mix(bottom, top, (i + 1) / bands)];
+    const [ra, rb] = [wide(a), wide(b)];
+    tower.push({ color: i % 2 ? "yellow" : "purple", shape: turnedSolid(add(HUB, v(0, a, 0)), UP, [[0, ra - 0.18], [0, ra], [0, ra], [b - a, rb], [b - a, rb], [b - a, rb - 0.18], [b - a, rb - 0.18], [0, ra - 0.18]], 40) });
+  }
+  tower.push({ color: "lime", shape: turnedSolid(add(HUB, v(0, top - 0.05, 0)), UP, [[0, 0], [0, 1.35], [0, 1.35], [0.12, 1.35], [0.12, 1.35], [1.0, 0.2], [1.0, 0.2], [RIM - top - 0.05, 0.2], [RIM - top - 0.05, 0]], 36) });
+}
+slide.mouldings = tower;
+
+// ---- The whirl and the cups to the finish ----
+
+const WHIRL = { hole: 0.8, radius: 2.7, depth: 1.2, y: -2.6 };
+const whirl: Section = {
+  name: "whirl",
+  color: "purple",
+  steps: 1,
+  stations: [{ at: add(HUB, v(0, WHIRL.y, 0)), heading: v(0, 0, 1), up: UP, width: 1.5, rim: 0 }],
+  form: { kind: "bowl", ...WHIRL, turns: "left", length: 14 },
+};
+const CUP = { radius: 1.2, wall: 0.6, apart: 2.65 };
+const cupsAt = [add(HUB, v(0, -4.1, 0)), sum(HUB, scale(out(72), CUP.apart), v(0, -5.4, 0))];
+const cups = cupsAt.map((at, i): Section => {
+  const color = (["lime", "orange"] as const)[i]!;
+  return {
+    name: `cup ${i + 1}`,
+    color,
+    steps: 1,
+    stations: [{ at, heading: out([72, 172][i]!), up: UP, width: 1.5, rim: 0, lips: [0, 0] }],
+    form: { kind: "dish", radius: CUP.radius, wall: CUP.wall, gaps: [{ at: 0, wide: 66 }] },
+    mouldings: [tube(add(at, v(0, -0.36, 0)), UP, color, 0.72, 0.9, 0.2, 32), rivet(add(at, v(0, -0.2, 0)), v(0, -1, 0), 0.26)],
+  };
+});
+
+// ---- The seesaw at the very bottom, and the finish ----
+
+const under: Section = {
+  name: "way to the seesaw",
+  color: "lime",
+  steps: 1,
+  stations: track(
+    [
+      { at: v(2.6, -6.5, 0.5), heading: v(0, -0.07, -1), width: 1.8 },
+      { at: v(2.6, -6.6, -0.6), heading: v(0, -0.07, -1) },
+      { at: v(2.29, -6.7, -1.37), heading: v(-1, -0.07, -1) },
+      { at: v(1.52, -6.76, -1.69), heading: v(-0.99, -0.05, 0), width: 1.7, lips: [0.5, 0.5] },
+    ],
+    { width: 1.5, lips: [0.6, 0.6] },
+  ),
+};
+const board = moulded(seesaw(last(under.stations)), { colors: { marigold: "orange", "off-white": "purple" } });
+const lowEnd = last(board.sections).stations.at(-1)!.at;
+/** A place on the way round from the seesaw, by how far on from its end, with its floor leaning in. */
+const low = (left: number, y: number, z: number, leans: number, heading: Vec3, rest: Partial<Place> = {}): Place => ({
+  at: v(lowEnd.x - left, y, z),
+  up: v(Math.sin(leans * DEGREE), Math.cos(leans * DEGREE), 0),
+  heading,
+  ...rest,
+});
+const lastStations = track([from(board.end), low(1.25, -7.1, lowEnd.z + 0.48, 14, v(-1, 0.1, 1)), low(1.7, -6.9, lowEnd.z + 1.6, 25, v(0.05, 0.08, 1))], { width: 1.7, lips: [0.6, 0.7] });
+const lastLane: Section = { name: "last lane", color: "lime", steps: 1, stations: lastStations };
+const finish: Section = {
+  name: "finish cup",
+  color: "yellow",
+  steps: 1,
+  finish: true,
+  stations: track([from(last(lastStations)), low(1.7, -6.84, lowEnd.z + 2.3, 26, v(0.05, 0.05, 1), { width: 1.8 }), low(1.62, -6.82, lowEnd.z + 2.9, 26, v(0.16, 0.02, 1), { width: 1.8 })], { width: 1.9, lips: [0.8, 0.8] }),
+};
+{
+  // Closed at its far end.
+  const { place, ahead, above } = frame(last(finish.stations));
+  finish.mouldings = [plate({ at: place(0.12, 0), heading: above, up: ahead }, "yellow", [[-1.05, -0.3], [1.05, -0.3], [1.05, 0.95], [0.8, 1.2], [-0.8, 1.2], [-1.05, 0.95]], [], 0.24)];
+}
+
+const sections: Section[] = [
+  ...start.sections,
+  slalom,
+  tunnel,
+  onTop,
+  barrel.section,
+  pinball,
+  ...terraces,
+  shy,
+  ...shyOne.sections,
+  ...shyTwo.sections.map((it) => ({ ...it, name: "coconut 3" })),
+  loop,
+  boarding,
+  wheel.section,
+  cakewalk,
+  secondHome,
+  humps,
+  teacup,
+  rising,
+  ...swing.sections,
+  tightrope,
+  over,
+  slide,
+  whirl,
+  ...cups,
+  under,
+  ...board.sections,
+  lastLane,
+  finish,
+];
+const stepOf = (section: Section) => sections.slice(0, sections.indexOf(section)).reduce((all, { steps }) => all + steps, 1);
+
+export const ball: Track = {
+  start: restingOn(start.hollow),
+  opening: conjugate(fromUpTo(start.hollow.up)),
+  later: [{ step: stepOf(secondHome), start: restingOn(second.hollow), opening: conjugate(fromUpTo(second.hollow.up)) }],
+  ring: "purple",
+  sections,
+};

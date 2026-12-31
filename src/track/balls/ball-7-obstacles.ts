@@ -1,6 +1,7 @@
 import { type Vec3, add, scale, unit } from "../../simulation/vector";
 import type { Section, Station, TrackColor } from "../index";
-import { type Flat, type Moulding, type Plane, arc, fence, plate, rivet, tube } from "../mouldings";
+import { type Flat, type Moulding, type Plane, arc, fence, plate, tube } from "../mouldings";
+import { turnedSolid } from "../shapes";
 import { DEGREE, box, frame, straight } from "./ball-7-kit";
 
 /**
@@ -117,7 +118,7 @@ export function combination(on: On, colors: { cage: TrackColor; walls: TrackColo
   const cut = half - open;
   const parts = corners.map(([x, y], i) => {
     // An L: the whole square but for that corner.
-    const outline: Flat[] = [[-s, -s], [s, -s], [s, -cut], [cut, -cut], [cut, s], [-s, s]];
+    const outline: Flat[] = [[-s, -s], [s, -s], [s, cut], [cut, cut], [cut, s], [-s, s]];
     // On a plane whose heading is above and which faces ahead, x goes to the left.
     return plate(across(cell * (i + 1)), colors.walls, outline.map(([a, b]): Flat => [-x * a, y * b]), [], wall);
   });
@@ -150,29 +151,32 @@ export function combination(on: On, colors: { cage: TrackColor; walls: TrackColo
 
 // ---- The broken floor ----
 
-export const SIEVE = { width: 3.2, slab: 0.95, neck: 1.1, wide: 1.05, necks: 3 };
+export const SIEVE = { width: 3.2, first: 1.2, slab: 1.25, neck: 1.35, wide: 1.2, necks: 2 };
 /** A board with great holes in it, that leave a bridge on the left and on the right in turn. */
 export function brokenFloor(on: On, colors: { floor: TrackColor; frame: TrackColor }, first: 1 | -1 = 1): Piece {
   const { place, above } = frame(on);
-  const { width, slab, neck, wide, necks } = SIEVE;
+  const { width, first: porch, slab, neck, wide, necks } = SIEVE;
   const pitch = slab + neck;
   const aside = (width - wide) / 2;
-  const long = necks * pitch + slab;
+  const long = porch + necks * pitch;
   const sections: Section[] = [];
   const way = [{ at: place(0.3, 0.5), up: above }];
+  // Each piece lies a hair lower than the one before it, so that no edge stops the marble.
   for (let i = 0; i <= necks; i++) {
     const side = i % 2 === 0 ? first : -first;
-    const from = i * pitch;
-    sections.push({ name: `broken floor ${i + 1}`, color: colors.floor, steps: 1, stations: straight(on, from, from + slab, { width, lips: [0, 0], thickness: 0.26 }) });
+    const from = i ? porch + (i - 1) * pitch + neck : 0;
+    const to = i ? from + slab : porch;
+    sections.push({ name: `broken floor ${i + 1}`, color: colors.floor, steps: 1, stations: straight(on, from, to, { width, lips: [0, 0], thickness: 0.26 }, 0, -0.03 * i) });
     if (i === necks) break;
-    sections.push({ name: `bridge ${i + 1}`, color: colors.floor, steps: 0, stations: straight(on, from + slab - 0.06, from + pitch + 0.06, { width: wide, lips: [0, 0], thickness: 0.24 }, side * aside, -0.012) });
-    way.push({ at: place(from + slab / 2, 0.5, side * (aside + 0.05)), up: above }, { at: place(from + pitch + slab / 2, 0.5, side * (aside + 0.05)), up: above });
+    sections.push({ name: `bridge ${i + 1}`, color: colors.floor, steps: 0, stations: straight(on, to - 0.06, to + neck + 0.06, { width: wide, lips: [0, 0], thickness: 0.24 }, side * aside, -0.015 - 0.03 * i) });
+    const middle = to - slab / 2;
+    way.push({ at: place(middle, 0.5, side * aside), up: above }, { at: place(middle + pitch, 0.5, side * aside), up: above });
   }
   way.push({ at: place(long - slab / 2, 0.5, 0), up: above }, { at: place(long, 0.5, 0), up: above });
   // Its frame, open in the middle of both ends.
   const [h, g] = [width / 2 + 0.2, 0.85];
   sections[0]!.mouldings = [1, -1].map((s) => fence({ ...on, at: place(0, -0.24) }, colors.frame, [[s * g, 0.06], [s * (h - 0.15), 0.06], [s * h, 0.2], [s * h, long - 0.2], [s * (h - 0.15), long - 0.06], [s * g, long - 0.06]], 0.74, 0.18));
-  return { sections, way, end: straight(on, long, long + 1, { width: 1.4, lips: [0.4, 0.4] }, 0, -0.04)[0]! };
+  return { sections, way, end: straight(on, long, long + 1, { width: 1.4, lips: [0.4, 0.4] }, 0, -0.13)[0]! };
 }
 
 // ---- The turn-over ----
@@ -234,6 +238,12 @@ export function flight(on: On, { color, treads = 5, long = 1.2, drop = 0.34, wid
   return { sections, end: { ...now, rim: 0, width, lips: [0.42, 0.42] } };
 }
 
+/** A round post with a broad cap, which the marble goes around. */
+export function bumper(foot: Vec3, up: Vec3, color: TrackColor, radius: number): Moulding {
+  const cap = radius + 0.06;
+  return { color, shape: turnedSolid(foot, up, [[-0.1, 0], [-0.1, radius], [0.5, radius], [0.62, cap], [0.76, cap], [0.9, cap * 0.75], [0.95, 0]], 24) };
+}
+
 /** The cup at the end, with a wall behind it for a marble that comes in fast. */
 export function cup(at: Vec3, heading: Vec3, color: TrackColor): Section {
   const on: On = { at, heading, up: { x: 0, y: 1, z: 0 } };
@@ -247,9 +257,8 @@ export function cup(at: Vec3, heading: Vec3, color: TrackColor): Section {
     stations: straight(on, -0.75, 0.75, { width: 1.4, lips: [0, 0] }),
     mouldings: [
       plate({ ...on, at: place(0, -0.02) }, color, arc(0, 0, RADIUS + 0.1, 0, 360).slice(0, -1), [], 0.32),
-      tube(place(0, -0.36), above, color, RADIUS, RADIUS + 0.16, 1.2),
+      tube(place(0, -0.36), above, color, RADIUS, RADIUS + 0.16, 0.86),
+      fence(on, color, arc(0, 0, RADIUS + 0.08, 5, 175), 1.5, 0.16),
     ],
   };
 }
-
-export { rivet };

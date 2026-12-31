@@ -123,7 +123,7 @@ interface Hung {
 }
 const DISH = { radius: 1.7, wall: 0.55 };
 
-function dish(title: string, { at, up, heading }: Hung, openings: readonly { towards: Vec3; wide: number }[], mouldings: Moulding[] = []): Section {
+function dish(title: string, { at, up, heading }: Hung, openings: readonly { towards: Vec3; wide: number }[]): Section {
   const right = cross(heading, up);
   return {
     name: title,
@@ -135,7 +135,8 @@ function dish(title: string, { at, up, heading }: Hung, openings: readonly { tow
       ...DISH,
       gaps: openings.map(({ towards, wide }) => ({ at: Math.atan2(dot(towards, right), dot(towards, heading)) / DEGREE, wide })),
     },
-    mouldings,
+    // What fastens it shows on its back.
+    mouldings: [0.4, -0.4].map((aside) => rivet(add(at, add(scale(right, aside), scale(up, -0.2))), scale(up, -1), 0.2)),
   };
 }
 /** Where track ends that lets the marble drop into a dish from one side: a little above its floor, just inside its wall. */
@@ -211,10 +212,10 @@ const middle: Section = {
   stations: track(
     [
       { at: v(7.55 - HAIRPIN, 0, MIDDLE), heading: v(-1, 0, 0) },
-      { at: v(1.5, 0, MIDDLE), heading: v(-1, 0, 0) },
-      { at: v(1.1, 0, MIDDLE), heading: v(-1, 0, 0), lips: [0, 0.35] },
-      { at: v(-1.1, 0, MIDDLE), heading: v(-1, 0, 0), lips: [0, 0.35] },
-      { at: v(-1.5, 0, MIDDLE), heading: v(-1, 0, 0) },
+      { at: v(0.75, 0, MIDDLE), heading: v(-1, 0, 0) },
+      { at: v(0.25, 0, MIDDLE), heading: v(-1, 0, 0), lips: [0, 0.35] },
+      { at: v(-1.25, 0, MIDDLE), heading: v(-1, 0, 0), lips: [0, 0.35] },
+      { at: v(-1.75, 0, MIDDLE), heading: v(-1, 0, 0) },
       { at: v(-3.4, 0, MIDDLE), heading: v(-1, 0, 0) },
     ],
     lane,
@@ -252,17 +253,17 @@ const edgeLane: Section = {
 const ARCH = { bend: 2.4, far: 7.25 };
 const bendAt = { x: -Math.sqrt((ARCH.far - ARCH.bend) ** 2 - ARCH.bend ** 2), y: ARCH.bend };
 const leaves = Math.atan2(bendAt.y, -bendAt.x) / DEGREE;
-/** The arch's two ends, as directions from the middle, how far apart they are, and which way it comes to the second. */
-const archFrom = unit(v(-Math.cos(leaves * DEGREE), Math.sin(leaves * DEGREE), MIDDLE / ARCH.far));
-const archTo = unit(rightDish.at);
-const archAngle = Math.acos(dot(archFrom, archTo));
-const arriving = scale(subtract(scale(archTo, Math.cos(archAngle)), archFrom), 1 / Math.sin(archAngle));
 /** Over the ball from the left to the right dish, at an angle above the left: always facing the middle. */
+const lands = 180 - Math.atan2(rightDish.at.y, rightDish.at.x) / DEGREE;
 function overhead(degrees: number, far: number): Place {
-  const t = Math.max(0, Math.min(1, (degrees - leaves) / (180 - RIGHT.height - leaves)));
-  const way = scale(add(scale(archFrom, Math.sin((1 - t) * archAngle)), scale(archTo, Math.sin(t * archAngle))), 1 / Math.sin(archAngle));
+  const t = Math.max(0, (degrees - leaves) / (lands - leaves));
+  // From straight across, it swings to the front little by little.
+  const aside = mix(MIDDLE / ARCH.far, rightDish.at.z / Math.hypot(rightDish.at.x, rightDish.at.y), 0.6 * t * t + 0.4 * t ** 3);
+  const way = unit(v(-Math.cos(degrees * DEGREE), Math.sin(degrees * DEGREE), aside));
   return { at: scale(way, far), up: scale(way, -1) };
 }
+/** Which way it comes to the dish. */
+const arriving = unit(subtract(overhead(lands, 1).at, overhead(lands - 1, 1).at));
 const strap: Shape = { width: 1.4, lips: [0.4, 0.4] };
 const climb: Section = {
   name: "left arch",
@@ -290,7 +291,7 @@ const down: Section = {
   stations: track(
     [
       { ...overhead(80, ARCH.far + 0.28), width: 1.95 },
-      ...steps(80, 134, 4).slice(1).map((degrees) => overhead(degrees, ARCH.far + 0.28)),
+      ...steps(80, lands - 20, 4).slice(1).map((degrees) => overhead(degrees, ARCH.far + 0.28)),
       { ...enters, lips: [0.6, 0.6] },
     ],
     channel,
@@ -375,7 +376,7 @@ const sweep: Section = {
 }
 
 const last = sweep.stations.at(-1)!;
-const CUP = { radius: 1.2, wall: 0.16, deep: 0.95 };
+const CUP = { radius: 1.05, wall: 0.16, deep: 0.95 };
 const lastWay = unit(v(last.heading.x, 0, last.heading.z));
 const cupAt = add(add(last.at, scale(lastWay, 0.75)), v(0, -1.35, 0));
 const cup: Section = {
@@ -383,7 +384,7 @@ const cup: Section = {
   color: "purple",
   steps: 1,
   finish: true,
-  stations: track([-0.85, 0.85].map((far) => ({ at: add(cupAt, scale(lastWay, far)), heading: lastWay })), { width: 1.7, lips: [0, 0] }),
+  stations: track([-0.7, 0.7].map((far) => ({ at: add(cupAt, scale(lastWay, far)), heading: lastWay })), { width: 1.4, lips: [0, 0] }),
   mouldings: [
     plate({ at: add(cupAt, v(0, -0.02, 0)), heading: lastWay, up: UP }, "purple", circle(0, 0, CUP.radius + 0.1), [], 0.32),
     tube(add(cupAt, v(0, -0.36, 0)), UP, "purple", CUP.radius, CUP.radius + CUP.wall, CUP.deep + 0.36),
@@ -396,14 +397,17 @@ const second: Section = {
   name: "second start",
   color: "purple",
   steps: 0,
-  stations: track([...two.from, { at: v(0, 0.3, 4.4), heading: v(0, -0.2, -1), width: 0.42, lips: [0.2, 0.2] }], notch),
+  stations: track(
+    [...two.from, { at: v(-0.12, 0.22, 4.9), heading: v(-0.18, -0.15, -1), lips: [0.5, 0.5] }, { at: v(-0.37, 0.14, 3.55), heading: v(-0.15, 0, -1), lips: [0.4, 0.4] }],
+    notch,
+  ),
   mouldings: two.block,
 };
 const secondLane: Section = {
   name: "second lane",
   color: "yellow",
   steps: 0,
-  stations: track([{ at: v(0, 0, 4.6), heading: v(0, 0, -1) }, { at: v(0, 0, MIDDLE + 0.6), heading: v(0, 0, -1), lips: [0.1, 0.1] }], lane),
+  stations: track([{ at: v(-0.37, 0.08, 3.6), heading: v(-0.15, 0, -1) }, { at: v(-0.5, 0.08, MIDDLE + 0.8), heading: v(0, 0, -1) }], lane),
 };
 const climbs = 180 - (90 - RIGHT.height);
 const lowEnd = above(rightDish, rightDown);

@@ -80,9 +80,9 @@ const toSeesaw: Section = {
       from(start.end),
       onBottom(3.6, -4.85, 3.4, { heading: v(0.9, 0, -0.45) }),
       onBottom(5.3, -4.95, 1.7, { heading: v(0.15, 0, -1), lips: [0.6, 0.6] }),
-      onBottom(5.2, -5, -0.3, { heading: v(0, 0, -1), lips: [0.6, 0.6] }),
-      onBottom(5.15, -5, -2.2, { heading: v(-0.1, 0, -1), lips: [0.6, 0.6] }),
-      onBottom(4.4, -5, -4.1, { heading: v(-0.75, 0, -0.65) }),
+      onBottom(5.45, -5, -0.3, { heading: v(0, 0, -1), lips: [0.45, 0.45] }),
+      onBottom(5.45, -5, -2.4, { heading: v(-0.1, 0, -1), lips: [0.6, 0.6] }),
+      onBottom(4.7, -5, -4.35, { heading: v(-0.75, 0, -0.65) }),
       onBottom(2.75, -5, -4.9, { heading: v(-1, 0, 0), width: 1.7, lips: [0.5, 0.5] }),
     ],
     usual,
@@ -106,7 +106,7 @@ const toWheel: Section = {
   stations: lane(
     [
       from(rocker.end),
-      onBottom(-4.1, -5.45, -4.2, { heading: v(-0.8, 0, 0.6), width: 1.6 }),
+      onBottom(-4.25, -5.45, -4.4, { heading: v(-0.8, 0, 0.6), width: 1.6 }),
       onBottom(-5.2, -5.45, -2.4, { heading: v(-0.15, 0, 1), width: 2, lips: [0.6, 0.6] }),
       onBottom(-5.3, -5.45, 0.9, { heading: v(0, 0, 1), width: 2, lips: [0.6, 0.6] }),
       onBottom(-4.9, -5.4, 2.9, { heading: v(0.5, 0, 0.85), width: 1.5, lips: [0.7, 0.45] }),
@@ -142,7 +142,7 @@ const catching: Section = {
   name: "crane's landing",
   color: "lime",
   steps: 1,
-  stations: lane([under(-0.35, 5.62, { width: 1.9, lips: [0.8, 0.8] }), under(1.4, 5.78, { width: 1.7, lips: [0.8, 0.8] }), onTop(-4.72, 6.02, -0.9, { heading: v(-0.1, 0.05, -1) })], usual),
+  stations: lane([under(-0.35, 5.68, { width: 1.9, lips: [0.6, 0.6] }), under(1.4, 5.78, { width: 1.7, lips: [0.8, 0.8] }), onTop(-4.72, 6.02, -0.9, { heading: v(-0.1, 0.05, -1) })], usual),
 };
 catching.mouldings = [athwart(catching.stations[0]!, -0.05, "lime", [[-1.1, -0.3], [1.1, -0.3], [1.1, 0.7], [0.95, 0.85], [-0.95, 0.85], [-1.1, 0.7]], 0.16)];
 
@@ -167,7 +167,7 @@ const rail: Section = {
 const bridge = drawbridge(last(rail.stations), { bridge: "orange", weight: "purple", frame: "lime" });
 
 const drumAt = v(3.85, TOP + 0.05, -3.15);
-const doors = drum(drumAt, DOWN, v(0.9, 0, 0.42), v(-0.4, 0, 0.92), { dish: "purple", drum: "yellow", hand: "orange" });
+const doors = drum(drumAt, DOWN, v(0.82, 0, 0.55), v(-0.4, 0, 0.92), { dish: "purple", drum: "yellow", hand: "orange" });
 const toDrum: Section = { name: "way to the drum", color: "lime", steps: 1, stations: lane([from(bridge.end), from(doors.entry)], usual) };
 
 /** The dial right under the top: a cup in the middle, and a ring around it that goes three quarters of the way around. */
@@ -285,7 +285,7 @@ const signalled: Section = {
   name: "signal",
   color: "lime",
   steps: 2,
-  stations: lane([from(last(through.stations)), onBack(-2.35, 1.25, BACK, { heading: v(1, 0, 0) }), onBack(-1.2, 1.27, BACK, { heading: v(1, 0.1, 0), width: 1.55 }), onBack(-0.1, 1.42, BACK - 0.02, { width: 1.12, lips: [0.6, 0.6], heading: ALONG })], { width: 1.8, lips: [1.1, 1] }),
+  stations: lane([from(last(through.stations)), onBack(-2.35, 1.25, BACK, { heading: v(1, 0, 0) }), onBack(-1.2, 1.27, BACK, { heading: v(1, 0.1, 0), width: 1.55 }), onBack(-0.1, 1.42, BACK - 0.02, { width: 1.12, lips: [0.6, 0.6], heading: ALONG })], { width: 1.8, lips: [1.1, 0.9] }),
 };
 const semaphore = signal(signalled.stations[1]!, { arm: "purple", weight: "orange", post: "yellow" });
 signalled.mouldings = semaphore.mouldings;
@@ -299,7 +299,7 @@ const rods: Section = {
   form: { kind: "rods", apart: 0.78, radius: 0.15 },
   tucked: true,
 };
-const backBend = bend(v(4.45, 2.9, BACK - 0.05), v(1, -0.25, 0), v(0, 0, 1), 1.85);
+const backBend = bend(v(4.45, 2.85, BACK - 0.05), v(1, -0.32, 0), v(0, 0, 1), 1.85);
 
 // ---- Along the right, over the hump and the beam ----
 
@@ -317,7 +317,7 @@ const hump: Section = {
   name: "hump",
   color: "orange",
   steps: 2,
-  stations: lane([from(last(offRods.stations)), ...slant(onRight(FAR, 2.55, -3.6), onRight(FAR, 4.75, -0.65), 0.3, 8, { width: 1.3, lips: [0.5, 0.5] }), onRight(FAR - 0.05, 4.9, 0.45, { heading: v(0, -0.6, 0.8), lips: [0.9, 0.6] })], usual),
+  stations: lane([from(last(offRods.stations)), ...slant(onRight(FAR, 2.15, -3.6), onRight(FAR, 4.75, -0.65), 0.3, 8, { width: 1.3, lips: [0.5, 0.5] }), onRight(FAR - 0.05, 4.9, 0.45, { heading: v(0, -0.6, 0.8), lips: [0.9, 0.6] })], usual),
 };
 const beam: Section = {
   name: "beam",

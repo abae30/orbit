@@ -110,7 +110,7 @@ export function pendulum(on: Station, colors: { frame: TrackColor; bob: TrackCol
   const { place, ahead, above } = frame(on);
   const high = 2.95;
   const half = on.width / 2 + 0.17;
-  const bob = place(-0.46, 1);
+  const bob = place(-0.46, 1.12);
   return {
     mouldings: [0.86, -0.86].map((far) =>
       athwart(on, far, colors.frame, [[-half - 0.26, -0.3], [-half, -0.3], [-half, 1.7], [-half + 0.35, 2.5], [half - 0.35, 2.5], [half, 1.7], [half, -0.3], [half + 0.26, -0.3], [half + 0.26, 1.85], [half - 0.35, 3.3], [0.35 - half, 3.3], [-half - 0.26, 1.85]], 0.22),
@@ -121,7 +121,7 @@ export function pendulum(on: Station, colors: { frame: TrackColor; bob: TrackCol
       steps: 0,
       bare: true,
       stations: core(place(0, 1), above, ahead, 0.3),
-      hinge: { at: place(0, high), axis: ahead, limits: [-42 * DEGREE, 42 * DEGREE], drag: 0.6, axle: { from: 0.12, to: 1, light: true } },
+      hinge: { at: place(0, high), axis: ahead, limits: [-34 * DEGREE, 34 * DEGREE], drag: 0.6, axle: { from: 0.12, to: 1, light: true } },
       mouldings: [
         { color: colors.bob, shape: turnedSolid(bob, ahead, [[0, 0], [0.02, 0.08], [0.3, 0.54], [0.38, 0.6], [0.54, 0.6], [0.62, 0.54], [0.9, 0.08], [0.92, 0]], 36) },
         athwart(on, 0, colors.rod, [[-0.13, 1.4], [0.13, 1.4], [0.13, high + 0.1], [0.24, high + 0.3], [-0.24, high + 0.3], [-0.13, high + 0.1]], 0.2),
@@ -164,14 +164,14 @@ export function crane(from: Station, side: "left" | "right", colors: { cup: Trac
     leaves: scale(right, -sign),
     ahead,
     /** Holds the axle on both sides, and stands on what lies beneath. */
-    yoke: [0.72, -0.72].map((far) => athwart(plane, far, colors.weight, strip(flat(axle.q - 0.05, axle.y + 0.3), flat(axle.q + 0.35, -5.95), 0.5), 0.2)),
+    yoke: [0.82, -0.82].map((far) => athwart(plane, far, colors.weight, strip(flat(axle.q - 0.05, axle.y + 0.3), flat(axle.q + 0.35, -5.95), 0.5), 0.2)),
     section: {
       name: "crane",
       color: colors.cup,
       steps: 1,
       stations: [floor(near), floor((near + far) / 2), floor(far)],
       // Its outer end goes down.
-      hinge: { at: spot(axle.q, axle.y), axis: scale(ahead, -sign), limits: [0, swing * DEGREE], drag: 60, axle: { from: 0.2, to: 0.85, light: true } },
+      hinge: { at: spot(axle.q, axle.y), axis: scale(ahead, -sign), limits: [0, swing * DEGREE], drag: 60, axle: { from: 0.2, to: 0.95, light: true } },
       mouldings: [
         athwart(cup, far - middle + 0.05, colors.cup, [[-0.8, -0.22], [0.8, -0.22], [0.8, 0.9], [0.65, 1.05], [-0.65, 1.05], [-0.8, 0.9]], 0.16),
         athwart(cup, near - middle - 0.03, colors.cup, box(-0.8, -0.22, 0.8, 0.12), 0.14),
@@ -185,35 +185,35 @@ export function crane(from: Station, side: "left" | "right", colors: { cup: Trac
 
 // ---- The drawbridge ----
 
-export const BRIDGE = { gap: 2.85, up: 62 };
+export const BRIDGE = { gap: 2.85, up: 54 };
 
 /** A bridge that weights on both sides hold up in the marble's way. Pushed against, it goes over and down across the gap. */
 export function drawbridge(from: Station, colors: { bridge: TrackColor; weight: TrackColor; frame: TrackColor }) {
   const { place, way, ahead, above, right } = frame(from);
-  const pivot = { x: 0.34, y: -0.22 };
+  const pivot = { x: 0.44, y: -0.22 };
   const hinge = place(pivot.x, pivot.y);
   const deck = (x: number, lip: number): Station => ({ at: place(x, -0.03), heading: ahead, up: above, width: 1.05, rim: 0, thickness: 0.2, lips: [lip, lip] });
   const out = from.width / 2 + 0.15;
   const beside = out + 0.28;
-  const holds = out + 0.62;
+  const holds = out + 0.65;
   return {
     /** Where the track goes on. */
     end: { ...from, at: place(BRIDGE.gap, -0.12) } as Station,
     mouldings: [
-      ...[1, -1].map((side) => alongside(from, side * holds, colors.frame, [[-2.35, -0.7], [-1.75, -0.7], [0.5, -0.5], [0.66, -0.3], [0.66, -0.12], [0.5, 0.08], [0.16, 0.08], [-1.75, -0.3], [-2.35, -0.25]], 0.2)),
+      ...[1, -1].map((side) => alongside(from, side * holds, colors.frame, [[-2.35, -0.7], [-1.75, -0.7], [0.6, -0.5], [0.76, -0.3], [0.76, -0.12], [0.6, 0.08], [0.26, 0.08], [-1.75, -0.3], [-2.35, -0.25]], 0.2)),
       athwart(from, -2.05, colors.frame, box(-holds, -0.65, holds, -0.27), 0.5),
     ],
     section: {
       name: "drawbridge",
       color: colors.bridge,
       steps: 1,
-      stations: [deck(pivot.x - 0.23, 0.05), deck(0.9, 0.3), deck(BRIDGE.gap - 0.2, 0.3)],
+      stations: [deck(pivot.x - 0.24, 0.05), deck(0.9, 0.3), deck(BRIDGE.gap - 0.2, 0.3)],
       hinge: { at: hinge, axis: right, limits: [0, BRIDGE.up * DEGREE], drag: 5, axle: { from: beside - 0.1, to: holds + 0.16, light: true } },
       mouldings: [
         tube(add(hinge, scale(right, -beside - 0.1)), right, colors.bridge, 0.05, 0.17, 2 * beside + 0.2, 20),
         ...[1, -1].flatMap((side) => [
           alongside({ at: hinge, heading: ahead, up: above }, side * beside, colors.bridge, strip([0.15, 0], [-1.1, -0.05], 0.3), 0.24),
-          tube(add(hinge, add(way(-1.2, -0.06), scale(right, side * beside - 0.17))), right, colors.weight, 0.1, 0.6, 0.34, 28),
+          tube(add(hinge, add(way(-1.2, -0.06), scale(right, side * beside - 0.15))), right, colors.weight, 0.1, 0.57, 0.27, 28),
         ]),
       ],
     } as Section,
@@ -262,7 +262,7 @@ export function drum(at: Vec3, up: Vec3, enters: Vec3, leaves: Vec3, colors: { d
           ...[0, 180].map((turn) => fence({ ...facing, at: place(0, 0.18) }, colors.drum, arc(0, 0, DRUM.ring, turn - 56, turn + 56), top - 0.1, 0.13)),
           tube(place(0, top), above, colors.drum, DRUM.ring - 0.12, DRUM.ring + 0.09, 0.3, 48),
           // The hand. Its long end is the heavy one.
-          plate(lid, colors.hand, [[-0.16, -1.5], [0.16, -1.5], [0.2, 0], [0.24, 1], [0.62, 1.05], [0, 2.1], [-0.62, 1.05], [-0.24, 1], [-0.2, 0]], [], 0.24),
+          plate(lid, colors.hand, [[-0.16, -1.5], [0.16, -1.5], [0.2, 0], [0.24, 1], [0.62, 1.05], [0, 1.9], [-0.62, 1.05], [-0.24, 1], [-0.2, 0]], [], 0.24),
           tube(place(0, top + 0.24), above, colors.drum, 0.08, 0.36, 0.42, 28),
           tube(first.place(1.32, top + 0.2), above, colors.hand, 0.05, 0.42, 0.42, 28),
         ],
@@ -280,10 +280,10 @@ export function drum(at: Vec3, up: Vec3, enters: Vec3, leaves: Vec3, colors: { d
  */
 export function signal(on: Station, colors: { arm: TrackColor; weight: TrackColor; post: TrackColor }) {
   const { place, ahead, right } = frame(on);
-  const [aside, high] = [2.0, 1.25];
-  const half = on.width / 2 - 0.12;
+  const [aside, high] = [2.15, 1.25];
+  const half = on.width / 2 - 0.15;
   const outer = on.width / 2 + 0.13;
-  const heavy = { z: aside + 0.42, y: high - 1.45 };
+  const heavy = { z: aside + 0.42, y: high - 1.35 };
   return {
     mouldings: [
       athwart(on, 0.62, colors.post, [[outer - 0.06, -0.3], [outer + 0.55, -0.3], [aside + 0.32, high - 0.35], [aside + 0.32, high + 0.12], [aside + 0.12, high + 0.32], [aside - 0.12, high + 0.32], [aside - 0.32, high + 0.12], [outer - 0.06, 0.45]], 0.22),
@@ -295,13 +295,13 @@ export function signal(on: Station, colors: { arm: TrackColor; weight: TrackColo
       bare: true,
       stations: core(place(0, high, aside - 0.7), right, ahead, 0.3),
       // Its left end goes up.
-      hinge: { at: place(0, high, aside), axis: scale(ahead, 1), limits: [0, 36 * DEGREE], drag: 5, axle: { from: 0.08, to: 0.8, light: true } },
+      hinge: { at: place(0, high, aside), axis: scale(ahead, 1), limits: [0, 34 * DEGREE], drag: 5, axle: { from: 0.08, to: 0.8, light: true } },
       mouldings: [
         athwart(on, 0, colors.arm, [
-          [-half - 0.02, 0.2], [half, 0.2], [half, high - 0.17], [aside + 0.1, high - 0.17], [aside + 0.28, high], [aside + 0.1, high + 0.17], [-half - 0.02, high + 0.17],
-        ], 0.2, [-1, 0, 1].map((i) => box(i * 0.46 - 0.13, 0.4, i * 0.46 + 0.13, high - 0.2))),
+          [0.15 - half, 0.2], [half, 0.2], [half, high - 0.17], [aside + 0.1, high - 0.17], [aside + 0.28, high], [aside + 0.1, high + 0.17], [-half - 0.02, high + 0.17],
+        ], 0.2, [-1, 0, 1].map((i) => box(i * 0.4 - 0.12, 0.4, i * 0.4 + 0.12, high - 0.2))),
         athwart(on, 0, colors.arm, strip([aside, high], [heavy.z, heavy.y], 0.3), 0.18),
-        { color: colors.weight, shape: tube(place(-0.45, heavy.y, heavy.z), ahead, "steel", 0.08, 0.58, 0.8, 28).shape },
+        { color: colors.weight, shape: tube(place(-0.66, heavy.y, heavy.z), ahead, "steel", 0.08, 0.5, 1.05, 28).shape },
       ],
     } as Section,
   };

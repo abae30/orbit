@@ -120,10 +120,13 @@ const parts: Part[] = [
     knots: [over(4.9), at(2.3, 5.2, 5.95, vec(-0.35, -0.1, -0.9)), at(2.0, 4.0, 5.5, vec(-0.35, 0.65, -0.65)), at(1.4, 3.5, 4.3), at(0.45, 3.45, 2.4)],
   },
   {
-    name: "landing", color: "orange", steps: 1, apart: true,
-    knots: [at(-0.15, 2.4, 1.2, UP, { width: 1.9, lips: [0.8, 0.8] }), at(-0.8, 2.25, -0.1, UP, { width: 1.6, lips: [0.8, 0.8] })],
+    // The jump comes down between high walls on the way into it.
+    name: "loop", color: "orange", steps: 6, apart: true, shape: { lips: [0.5, 0.5] },
+    knots: [
+      at(-0.15, 2.4, 1.2, UP, { width: 1.9, lips: [0.8, 0.8] }), at(-0.8, 2.25, -0.1, UP, { width: 1.6, lips: [0.8, 0.8] }),
+      ...coil(LOOP.bottom, FORTH, scale(LEFT, LOOP.drift), LOOP.radius, 0, 360, 12, eased),
+    ],
   },
-  { name: "loop", color: "orange", steps: 6, shape: { lips: [0.5, 0.5] }, knots: coil(LOOP.bottom, FORTH, scale(LEFT, LOOP.drift), LOOP.radius, 0, 360, 12, eased) },
   {
     name: "bank", color: "lime", steps: 3, shape: { lips: [0.4, 0.55] },
     knots: [at(-4.25, 2.05, -2.5, vec(-0.1, 1, 0)), at(-4.75, 2.35, -3.6, vec(-0.1, 1, 0.05)), at(-5.75, 2.85, -4.05, vec(0, 1, 0.15)), at(-6.75, 3.45, -3.55, vec(0.1, 1, 0.1)), at(-7.1, 3.9, -2.4, vec(0.15, 1, 0))],
@@ -141,17 +144,17 @@ const parts: Part[] = [
   {
     name: "drop in", color: "yellow", steps: 2, apart: true, shape: { lips: [0.5, 0.5] },
     knots: [
-      { at: add(DISH.at, add(scale(DISH.out, 1.2), vec(0, -0.03, 0))), up: UP, heading: DISH.out, width: 1.3 },
+      { at: add(DISH.at, add(scale(DISH.out, 1.3), vec(0, -0.03, 0))), up: UP, heading: DISH.out, width: 1.3, lips: [0.35, 0.35] },
       at(4.3, -1.6, 2.3, vec(0, 1, -0.5)), at(3.9, -3.3, 0.8, vec(0, 0.8, -0.8)),
     ],
   },
   { name: "corkscrew", color: "purple", steps: 8, shape: { width: 1.2, lips: [0.5, 0.5] }, knots: coil(COILS.bottom, vec(0, 0, -1), vec(-COILS.pitch, 0, 0), COILS.radius, 0, 360 * COILS.turns, 24) },
   {
     name: "way on to the rods", color: "yellow", steps: 2,
-    knots: [at(-2.0, -5.0, -3.2), at(-1.2, -5.4, -5.2, vec(0, 0.8, 0.5)), on(-41, 88), on(-41, 76)],
+    knots: [at(-2.0, -5.0, -3.2), at(-1.2, -5.4, -5.2, vec(0, 0.8, 0.5)), on(-41, 88), on(-41, 76, { thickness: 0.36 })],
   },
-  { name: "twin rods", color: "orange", steps: 2, knots: [], form: { kind: "rods", apart: 0.62, radius: 0.15 }, tucked: true },
-  { name: "finish cup", color: "lime", steps: 1, finish: true, apart: true, knots: [on(-34, 40, { width: 1.5, lips: [0.6, 0.6] }), on(-31, 30, { width: 1.5, lips: [0.6, 0.6] }), on(-28, 20, { width: 1.5, lips: [0.6, 0.6] })] },
+  { name: "twin rods", color: "orange", steps: 2, knots: [], form: { kind: "rods", apart: 0.62, radius: 0.14 }, tucked: true },
+  { name: "finish cup", color: "lime", steps: 1, finish: true, apart: true, knots: [on(-34, 40, { width: 1.5, lips: [0.6, 0.6], thickness: 0.36 }), on(-31, 30, { width: 1.5, lips: [0.6, 0.6] }), on(-28, 20, { width: 1.5, lips: [0.6, 0.6] })] },
 ];
 
 const sections: Made[] = [...start.sections.map((it) => ({ ...it, stations: [...it.stations] })), ...course(start.end, parts)];
@@ -165,9 +168,9 @@ const by = ({ at, heading, up }: Station, on: number, right: number, above: numb
 {
   const [from, to] = [named("way on to the rods").stations.at(-1)!, named("finish cup").stations[0]!];
   named("twin rods").stations = [
-    { ...from, at: by(from, -0.5, 0, -0.13), rolling: undefined },
+    { ...from, at: by(from, -0.5, 0, -0.1), rolling: undefined },
     { ...from, at: by(from, -0.15, 0, 0), rolling: undefined },
-    ...[on(-39.5, 64), on(-37, 52)].map((knot, i): Station => ({ ...from, rolling: undefined, ...knot, heading: unit(subtract(to.at, from.at)), width: 1, ...(i < 0 && {}) })),
+    ...[on(-39.5, 64), on(-37, 52)].map((knot): Station => ({ ...from, rolling: undefined, ...knot, heading: unit(subtract(to.at, from.at)), width: 1 })),
     { ...to, at: by(to, 0.15, 0, 0.04), rolling: undefined },
     { ...to, at: by(to, 0.5, 0, -0.1), rolling: undefined },
   ];
@@ -255,7 +258,7 @@ const PIER = { wide: 2.3, deep: 1.0, tall: 4.1 };
 /** A flat bar across the outsides of the coils, and what stands on it. */
 const spine: Plane = { at: vec(COILS.bottom.x - COILS.pitch, COILS.bottom.y + 2 * COILS.radius + 0.55, COILS.bottom.z), heading: vec(0, 0, -1), up: UP };
 /** Another beneath the loop's two feet. */
-const feet = [partway("loop", 0), partway("loop", 1)].map(beneath) as [Vec3, Vec3];
+const feet = [partway("loop", 0.2), partway("loop", 1)].map(beneath) as [Vec3, Vec3];
 const across = unit(subtract(feet[1], feet[0]));
 const sleeper: Plane = { at: add(scale(add(feet[0], feet[1]), 0.5), vec(0, -0.06, 0)), heading: vec(across.z, 0, -across.x), up: UP };
 /** Between the two stands a web with round holes. */
@@ -278,7 +281,8 @@ const dressing: Record<string, Moulding[]> = {
   home: [plate(deck, "yellow", DECK, [slot(0, 0, 5.9, 0.6, 231, 252), slot(0, 0, 4.7, 0.6, 226, 246), slot(0, 0, 5.9, 0.6, 288, 312), slot(0, 0, 4.7, 0.6, 292, 316), circle(2.3, -3.5, 0.4)])],
   lift: [hoop(partway("lift", 0.24), "purple", 1.05), ...teeth("lift", "yellow", 1.5)],
   "strap beneath": [...joint("strap beneath", "lime"), ...ribs("strap beneath", "lime", 1.35), ...[0.3, 0.75].map((share) => pin(beneath(partway("strap beneath", share)), "lime"))],
-  slalom: [...joint("slalom", "purple"), ...slalom.map((ring, i) => peg(ring, pegs[i]!.across, "lime")), ...ribs("slalom", "purple", 1.6), pin(beneath(partway("slalom", 0.52)), "purple", 0.9)],
+  slalom: [...joint("slalom", "purple"), ...slalom.map((ring, i) => peg(ring, pegs[i]!.across, "lime")),
+    ...slalom.map((ring, i) => rivet(spot(ring, 0, pegs[i]!.across, -0.29), scale(ring.up, -1), 0.2)), ...ribs("slalom", "purple", 1.6), pin(beneath(partway("slalom", 0.52)), "purple", 0.9)],
   "wavy wall": [...joint("wavy wall", "orange"), ...ribs("wavy wall", "orange", 1.3)],
   "strap over the top": [...joint("strap over the top", "lime"), ...ribs("strap over the top", "lime", 1.35), ...[0.3, 0.8].map((share) => pin(beneath(partway("strap over the top", share)), "lime"))],
   dive: [...joint("dive", "yellow"), ...ribs("dive", "yellow", 1.2), hoop(partway("dive", 0.7), "purple", 1.05)],
@@ -286,7 +290,7 @@ const dressing: Record<string, Moulding[]> = {
     plate(sleeper, "lime", box(4.2, 0.7), [], 0.24),
     ...[-1.75, 1.75].map((x) => rivet(add(sleeper.at, add(scale(across, x), vec(0, -0.24, 0))), vec(0, -1, 0), 0.2)),
     plate(web, "lime", box(WEB.wide, tall), [-1, 0, 1].map((i) => circle(0, (i * tall) / 3.1, 0.36)), 0.3),
-    ...slices("loop", 1.15, 1.7, 1.2).map((ring) => plate({ at: spot(ring, 0, 0, -0.29 - 0.42), heading: ring.heading, up: scale(ring.up, -1) }, "orange", box(0.5, 0.5), [], 0.46)),
+    ...slices("loop", 1.15, 5.4, 1.2).map((ring) => plate({ at: spot(ring, 0, 0, -0.29 - 0.42), heading: ring.heading, up: scale(ring.up, -1) }, "orange", box(0.5, 0.5), [], 0.46)),
   ],
   bank: [...joint("bank", "lime"), ...ribs("bank", "lime", 1.3), sidePin(partway("bank", 0.8), "lime")],
   "thin rail": [...joint("thin rail", "purple"), ...[0.42, 0.66].map((share) => sidePin(partway("thin rail", share), "yellow", 0.6))],

@@ -1,4 +1,4 @@
-import { add, length, scale, subtract, unit } from "../../simulation/vector";
+import { add, dot, length, scale, subtract, unit } from "../../simulation/vector";
 import { type Section, type Station, type Track, restingOn } from "../index";
 import { seesaw } from "../mainstays";
 import { home, moulded } from "../moulded";
@@ -40,10 +40,10 @@ const upper = course(start.end, [
   },
   {
     // With a wall on one side only, first outside and then inside.
-    name: "ledge", color: "lime", steps: 4, shape: { width: 1.3, lips: [0.15, 0.6] },
+    name: "ledge", color: "lime", steps: 4, shape: { width: 1.3, lips: [0.22, 0.6] },
     knots: [
       k(6.35, 4.05, -2.1, { up: v(-0.35, 1, 0.1) }), k(5.35, 5.1, -3.6, { up: v(-0.3, 1, 0.25) }),
-      k(4.0, 6.05, -4.35, { up: v(-0.2, 1, 0.2), lips: [0.3, 0.6] }), k(2.6, 7.1, -4.1, { up: v(-0.15, 1, 0.1), lips: [0.6, 0.15] }), k(1.1, 7.45, -3.25, { lips: [0.45, 0.45], width: 1.2 }),
+      k(4.0, 6.05, -4.35, { up: v(-0.2, 1, 0.2), lips: [0.3, 0.6] }), k(2.6, 7.1, -4.1, { up: v(-0.15, 1, 0.1), lips: [0.6, 0.22] }), k(1.1, 7.45, -3.25, { lips: [0.45, 0.45], width: 1.2 }),
     ],
   },
   { name: "snail", color: "orange", steps: 6, knots: coils },
@@ -81,10 +81,15 @@ const left = course(null, [
 const board = left[1]!;
 const [boardFrom, boardTo] = [board.stations[1]!, endOf(board)];
 const boardOn = frame({ at: boardFrom.at, heading: subtract(boardTo.at, boardFrom.at), up: add(boardFrom.up, boardTo.up) });
-/** Along the board and to its right: two pairs of posts to pass between, and a fat one between them to go around. */
-const posts = [[0.25, 0.85, 0.25], [0.25, -0.85, 0.25], [1.85, 0, 0.4], [3.4, 0.85, 0.25], [3.4, -0.85, 0.25]] as const;
-board.mouldings = posts.map(([x, z, radius]) => bumper(boardOn.place(x, 0, z), boardOn.above, "purple", radius));
-const bumpersWay = [[0, 0], [0.5, 0], [1.4, 0.75], [1.95, 0.98], [2.5, 0.75], [3.4, 0], [3.9, 0]].map(([x, z]) => ({ at: boardOn.place(x!, 0.5, z), up: boardOn.above }));
+/** Along the board and to its right: two pairs of posts to pass between, and a stouter one between them to go around. */
+const posts = [[0.2, 1, 0.25], [0.2, -1, 0.25], [1.8, 0, 0.3], [3.45, 1, 0.25], [3.45, -1, 0.25]] as const;
+const across = sweep(board.stations.slice(1));
+board.mouldings = posts.map(([x, z, radius]) => {
+  const along = ({ at }: { at: Station["at"] }) => Math.abs(dot(subtract(at, boardFrom.at), boardOn.ahead) - x);
+  const { at, right, up } = across.reduce((a, b) => (along(b) < along(a) ? b : a));
+  return bumper(add(at, scale(right, z)), up, "purple", radius);
+});
+const bumpersWay = [[0, 0], [0.4, 0], [1.3, 0.8], [1.8, 0.97], [2.3, 0.75], [2.75, 0.1], [3.45, 0], [3.9, 0]].map(([x, z]) => ({ at: boardOn.place(x!, 0.5, z), up: boardOn.above }));
 
 // ---- Along the back through the combination, and into the bowl in the middle.
 
@@ -188,21 +193,30 @@ const fit = (title: string, ...more: Moulding[]) => {
   const i = sections.findIndex((it) => it.name === title);
   sections[i] = { ...sections[i]!, mouldings: [...(sections[i]!.mouldings ?? []), ...more] };
 };
+/** A peg from the side of a lane, straight out to the shell. */
+const beside = (station: Station, color: Section["color"], below: number): Moulding => {
+  const { place, right } = frame(station);
+  return peg(place(0, -below, 0.25 * Math.sign(dot(station.at, right))), color, station.up, 0.8, 0.4);
+};
 fit("humps", pegged(on("humps", 3), "yellow"), pegged(on("humps", 5), "yellow"), ...riveted(on("humps", -1), -0.4));
 fit("ledge", pegged(on("ledge", 2), "lime"), pegged(on("ledge", 3), "lime"));
-fit("snail", ...[200, 300].map((degrees) => peg(v(3.3 * Math.cos(degrees * DEGREE), SNAIL.y - 0.05, -3.3 * Math.sin(degrees * DEGREE)), "orange")));
+fit("snail", ...[200, 300].map((degrees) => {
+  const { at } = coil(degrees - 90);
+  const out = 1 + 0.72 / Math.hypot(at.x, at.z);
+  return peg(v(out * at.x, SNAIL.y - 0.05, out * at.z), "orange");
+}));
 {
   const { place, right } = frame(landing);
   fit("landing", ...[1, -1].map((side) => plate({ at: place(0.62, 0, side * 1.02), heading: UP, up: scale(right, side) }, "purple", box(1.1, 2.0, 0, 0.8), [box(0.55, 0.55, 0, 1.2)], 0.16)));
 }
-fit("bumpers", ...[-0.8, -3].map((z) => peg(v(-6.64, 3.74 + 0.1 * z, z), "lime", v(0, 0, 1), 1)));
+fit("bumpers", peg(v(-6.78, 4.2, -0.9), "lime", v(0, 0, 1), 1), peg(v(-6.5, 3.75, -3), "lime", v(0, 0, 1), 1));
 fit("combination", ...[0.6, 6.4].map((x) => peg(frame(on("combination", 0)).place(x, 0.6, -1.1), "purple", UP, 1)));
-fit("bowl", bar(v(-1.0, 1.05, -2.1), v(-1.0, 2.0, -5.2), v(1, 0, 0), "purple", 0.8, 0.26));
+fit("bowl", bar(v(-1.0, 0.95, -2.45), v(-1.0, 2.0, -5.2), v(1, 0, 0), "purple", 0.8, 0.26));
 fit("catcher", ...[1, -1].map((side) => plate({ at: v(-0.1 + side * 1.2, -1.25, -0.6), heading: UP, up: v(side, 0, 0) }, "orange", [[-0.7, -0.2], [0.7, -0.2], [0.5, 1.9], [-0.5, 1.9]], [circle(0, 0.95, 0.3)], 0.2)));
-fit("rail", ...[2, 4].map((i) => pegged(on("rail", i + 1), "purple", 0.6)));
+fit("rail", ...[3, 5].map((i) => beside(on("rail", i), "purple", 0.3)));
 fit("broken floor 1", pegged(on("broken floor 1", 0), "orange", 1));
 fit("broken floor 3", pegged(on("broken floor 3", 1), "orange", 1));
-fit("beam", ...[1, 3].map((i) => pegged(on("beam", i), "orange")), peg(v(0, -2.8, -7.1), "orange", UP, 1.2, 0.6));
+fit("beam", ...[1, 3].map((i) => beside(on("beam", i), "orange", 0.3)), peg(v(0, -2.8, -7.1), "orange", UP, 1.2, 0.6));
 {
   const { place, ahead } = frame(on("turnstile", 0));
   fit("turnstile", plate({ at: place(0, -0.14), heading: ahead, up: on("turnstile", 0).up }, "lime", box(2.2, 2.2), [], 0.5), peg(place(0, -0.75), "lime", ahead, 1.6, 0.9));

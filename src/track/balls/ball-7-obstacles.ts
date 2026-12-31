@@ -28,7 +28,7 @@ export function tippingPlank(on: On, colors: { plank: TrackColor; blocks: TrackC
   const facing = (x: number, sign: number): Plane => ({ at: place(x, 0), heading: above, up: scale(ahead, sign) });
   // The blocks at both ends that hold its pin, beneath the track there.
   const block = (x: number, sign: number, under: number): Moulding =>
-    plate(facing(x, sign), colors.blocks, [[-0.5, -0.1 - under], [0.5, -0.1 - under], [0.36, -0.8], [0.2, -0.95], [-0.2, -0.95], [-0.36, -0.8]], [], 0.4);
+    plate(facing(x, sign), colors.blocks, [[under - 0.5, -0.1 - under], [0.5 - under, -0.1 - under], [0.36, -0.8], [0.2, -0.95], [-0.2, -0.95], [-0.36, -0.8]], [], 0.4);
   const end = straight(on, far + gap, far + gap + 1, { width: 1.6, lips: [0.6, 0.6] }, 0, -falls)[0]!;
   return {
     end,
@@ -241,7 +241,7 @@ export function flight(on: On, { color, treads = 5, long = 1.2, drop = 0.34, wid
 /** A round post with a broad cap, which the marble goes around. */
 export function bumper(foot: Vec3, up: Vec3, color: TrackColor, radius: number): Moulding {
   const cap = radius + 0.06;
-  return { color, shape: turnedSolid(foot, up, [[-0.1, 0], [-0.1, radius], [0.5, radius], [0.62, cap], [0.76, cap], [0.9, cap * 0.75], [0.95, 0]], 24) };
+  return { color, shape: turnedSolid(foot, up, [[-0.18, 0], [-0.18, radius], [0.5, radius], [0.62, cap], [0.76, cap], [0.9, cap * 0.75], [0.95, 0]], 24) };
 }
 
 /** The cup at the end, with a wall behind it for a marble that comes in fast. */

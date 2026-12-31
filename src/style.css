@@ -84,54 +84,232 @@ p {
   -webkit-tap-highlight-color: transparent;
 }
 
-.tabs {
+/* Together with the arrows, narrow enough to leave the reset icon free on a small phone. */
+.balls {
+  --tab: min(44px, (100vw - 160px) / 5);
   position: fixed;
   left: 0;
   right: 0;
+  bottom: max(10px, env(safe-area-inset-bottom));
   display: grid;
   justify-items: center;
   gap: 6px;
   font: 13px/1.35 system-ui, sans-serif;
   color: #6b7278;
   pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.tabs button {
+.balls .row {
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+}
+
+.strip {
+  --left: 0px;
+  --right: 0px;
+  display: flex;
+  width: calc(5 * var(--tab));
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--left), #000 calc(100% - var(--right)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--left), #000 calc(100% - var(--right)), transparent);
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
+.strip.more-left {
+  --left: 40px;
+}
+
+.strip.more-right {
+  --right: 40px;
+}
+
+.balls button {
+  flex: none;
   padding: 0;
-  width: 40px;
   height: 40px;
   border: 0;
-  border-radius: 10px;
   background: none;
-  font: 600 16px system-ui, sans-serif;
   color: #8d959b;
-  pointer-events: auto;
+  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.tabs button[aria-pressed="true"] {
+.strip button {
+  width: calc(var(--tab) - 4px);
+  margin: 0 2px;
+  border-radius: 10px;
+  font: 600 16px system-ui, sans-serif;
+  scroll-snap-align: center;
+}
+
+.strip button[aria-pressed="true"] {
   background: #eef0f1;
   color: #30363a;
 }
 
-.balls {
-  bottom: max(4px, env(safe-area-inset-bottom));
+.balls .arrow {
+  width: 28px;
+  display: grid;
+  place-items: center;
 }
 
-.styles {
-  top: max(10px, env(safe-area-inset-top));
+.arrow svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.tabs .other {
-  width: auto;
-  height: 28px;
-  padding: 0 12px;
-  font: 13px system-ui, sans-serif;
+.balls .arrow:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.balls .hint {
+  font-size: 12px;
+  color: #8d959b;
+}
+
+.settings {
+  position: fixed;
+  top: max(6px, env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  max-width: 380px;
+  margin: 0 auto;
+  display: grid;
+  justify-items: center;
+  font: 13px/1.35 system-ui, sans-serif;
+  color: #6b7278;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.settings button {
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.settings .toggle {
+  height: 44px;
+  padding: 0 20px;
+}
+
+.settings.open .toggle {
+  color: #30363a;
+}
+
+/* Unfolds from no height at all to its own. */
+.settings .body {
+  width: 100%;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  /* Gone by its lower end, so that no edge cuts across the maze ball. */
+  background: linear-gradient(rgb(255 255 255 / 0.9) calc(100% - 28px), rgb(255 255 255 / 0));
+  transition: grid-template-rows 0.28s ease, opacity 0.2s ease;
+}
+
+.settings.open .body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.settings .body > div {
+  overflow: hidden;
+  min-height: 0;
+  padding: 0 8px;
+  display: grid;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings .body {
+    transition: none;
+  }
+}
+
+.settings h2 {
+  margin: 4px 0 6px;
+  font: 12px/1.35 system-ui, sans-serif;
+  color: #8d959b;
+}
+
+.settings .choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.settings .choices button {
+  height: 38px;
+  padding: 0;
+  font-weight: 600;
+  color: #8d959b;
+}
+
+.settings .choices button[aria-pressed="true"] {
+  background: #eef0f1;
+  color: #30363a;
+}
+
+.settings label {
+  display: grid;
+  grid-template-columns: 76px 1fr 48px;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+}
+
+.settings input {
+  width: 100%;
+  height: 34px;
+  margin: 0;
+  background: none;
+  accent-color: #6b7278;
+}
+
+.settings output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #30363a;
+}
+
+.settings .defaults {
+  justify-self: center;
+  height: 40px;
+  margin-bottom: 28px;
+  padding: 0 16px;
+}
+
+.balls button:focus-visible,
+.settings button:focus-visible {
+  outline: 2px solid #8d959b;
+  outline-offset: -2px;
 }
 
 .report {
   position: fixed;
-  top: calc(80px + env(safe-area-inset-top));
+  top: calc(56px + env(safe-area-inset-top));
   left: 8px;
   margin: 0;
   font: 11px ui-monospace, monospace;

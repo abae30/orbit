@@ -1,4 +1,4 @@
-/** How the phone's tilt steers the maze ball. Kept together so that players may one day adjust it themselves. */
+/** How the phone's tilt steers the maze ball. Players can adjust it in the settings. */
 export interface Steering {
   /** How fast it turns for the same tilt: degrees a second, for each degree past the dead zone. */
   sensitivity: number;
@@ -12,7 +12,7 @@ export interface Steering {
   snappiness: number;
 }
 
-/** The owner's own choice, found with sliders on their phone. */
+/** As it is until a player adjusts it: the owner's own choice, found with sliders on their phone. */
 export const STEERING: Readonly<Steering> = {
   sensitivity: 6,
   topSpeed: 60,

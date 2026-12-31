@@ -1,33 +1,32 @@
+import { createBallPicker } from "./ball-picker";
 import { connectInput, connectReset } from "./input";
 import { createHands } from "./input/hands";
 import { createLeveller } from "./input/leveller";
 import { followMotion, holdPortrait, mayHaveMotion } from "./input/motion";
-import { STEERING } from "./input/steering";
 import { type View, createView } from "./rendering";
-import { STYLES } from "./rendering/see-through-styles";
 import { createResetIcon } from "./reset-icon";
+import { rememberedSettings, styleNamed } from "./settings";
+import { createSettingsPanel } from "./settings-panel";
 import { type Progress, type Quat, type Vec3, createSimulation } from "./simulation";
 import { fromRotationVector, rotate } from "./simulation/vector";
-import { BALLS, LATEST } from "./track/balls";
+import { BALLS } from "./track/balls";
 
 const asked = new URLSearchParams(location.search);
 /** Quality adjusts itself unless the address asks for one level, as with ?quality=0 for the best. */
 const LEVEL = asked.has("quality") ? Math.round(Number(asked.get("quality"))) || 0 : undefined;
 
 async function start() {
-  // The address says which ball and which way of seeing through it, as in #7b.
-  const [, number, letter] = /^#(\d*)([a-z]?)/.exec(location.hash) ?? [];
-  const chosen = Math.min(BALLS.length, Math.max(1, Number(number) || LATEST.from));
-  let style = Math.max(0, STYLES.findIndex((_, i) => letterOf(i) === letter));
+  // The address says which ball, as in #7.
+  const chosen = Math.min(BALLS.length, Math.max(1, Math.round(Number(location.hash.slice(1))) || 1));
   const track = BALLS[chosen - 1]!.ball;
-  const view = createView(track, { level: LEVEL, seeThrough: STYLES[style] });
-  const address = (ball: number) => `#${ball}${letterOf(style)}`;
+  const settings = rememberedSettings();
+  const view = createView(track, { level: LEVEL, seeThrough: styleNamed(settings.seeThrough) });
   const simulation = await createSimulation({ track });
   const handheld = mayHaveMotion();
 
   /** Whether the phone's motion is what turns the maze ball. */
   let moving = false;
-  const hands = createHands();
+  const hands = createHands(settings.steering);
   const toLevel = createLeveller(track);
   /** From the page's axes to the phone's, which differ once the browser turns the page. */
   const page = (): Quat =>
@@ -63,13 +62,8 @@ async function start() {
   let last = performance.now();
   if (handheld) document.body.append(createStartButton());
   document.body.append(
-    createBallTabs(chosen, address),
-    // Changes at once, so that the marble can be seen in the same place both ways.
-    createTabs("styles", STYLES.map(({ name }, i) => ({ text: letterOf(i).toUpperCase(), name })), style, (i) => {
-      style = i;
-      history.replaceState(null, "", address(chosen));
-      view.setSeeThrough(STYLES[i]!);
-    }),
+    createBallPicker(BALLS.map(({ name }) => name), chosen),
+    createSettingsPanel(settings, (name) => view.setSeeThrough(styleNamed(name))),
   );
   // To see the confetti without finishing, add ?confetti to the address.
   if (asked.has("confetti")) setTimeout(view.celebrate, 1000);
@@ -101,63 +95,13 @@ async function start() {
     const elapsed = Math.max(0, now - last) / 1000;
     last = now;
     const began = performance.now();
-    simulation.turn(hands.pass(elapsed, STEERING.selfLevel > 0 ? toLevel(simulation.state()) : undefined));
+    simulation.turn(hands.pass(elapsed, settings.steering.selfLevel > 0 ? toLevel(simulation.state()) : undefined));
     simulation.advance(elapsed);
     const physics = performance.now() - began;
     view.draw(simulation.state(), elapsed, page());
     report?.(elapsed, physics, moving, simulation.state().progress);
     requestAnimationFrame(frame);
   });
-}
-
-const letterOf = (style: number) => String.fromCharCode(97 + style);
-
-/** A row of tabs under the name of the one that is chosen. */
-function createTabs(className: string, tabs: readonly { text: string; name: string }[], present: number, choose: (index: number) => void) {
-  const box = document.createElement("nav");
-  box.className = `tabs ${className}`;
-  const label = document.createElement("div");
-  const row = document.createElement("div");
-  const buttons = tabs.map(({ text, name }, i) => {
-    const tab = document.createElement("button");
-    tab.textContent = text;
-    tab.setAttribute("aria-label", name);
-    tab.addEventListener("click", () => {
-      if (tab.getAttribute("aria-pressed") === "true") return;
-      show(i);
-      choose(i);
-    });
-    row.append(tab);
-    return tab;
-  });
-  function show(index: number) {
-    label.textContent = tabs[index]?.name ?? "";
-    buttons.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === index)));
-  }
-  show(present);
-  box.append(label, row);
-  return box;
-}
-
-/**
- * Tabs to compare the balls, the latest or those kept from before. Changing loads the page
- * afresh, so that nothing of the last one stays in memory.
- */
-function createBallTabs(present: number, address: (ball: number) => string) {
-  const go = (ball: number) => {
-    history.replaceState(null, "", address(ball));
-    location.reload();
-  };
-  const latest = present >= LATEST.from;
-  const first = latest ? LATEST.from : 1;
-  const set = BALLS.slice(first - 1, latest ? LATEST.to : LATEST.from - 1);
-  const box = createTabs("balls", set.map(({ name }, i) => ({ text: String(i + 1), name })), present - first, (i) => go(first + i));
-  const other = document.createElement("button");
-  other.className = "other";
-  other.textContent = latest ? "Saved balls" : "New balls";
-  other.addEventListener("click", () => go(latest ? 1 : LATEST.from));
-  box.append(other);
-  return box;
 }
 
 /** Figures for tuning on a real phone, shown when the address ends in ?debug. */

@@ -1,4 +1,4 @@
-/* How far down the words on how to play begin: under Settings, and above the maze ball. */
+/* How far down the words on how to play begin, above the maze ball. */
 :root {
   --how: calc(max(6px, env(safe-area-inset-top)) + min(9vh, 64px));
 }
@@ -6,7 +6,7 @@
 /* A wide window leaves room for just one line there. */
 @media (min-aspect-ratio: 1/1) {
   :root {
-    --how: 46px;
+    --how: 24px;
   }
 }
 
@@ -42,10 +42,20 @@ p {
 }
 
 .reset {
-  position: fixed;
   right: max(8px, env(safe-area-inset-right));
+}
+
+.cog {
+  left: max(8px, env(safe-area-inset-left));
+}
+
+.reset,
+.cog {
+  position: fixed;
+  /* Within reach while the settings are open around them. */
+  z-index: 1;
   bottom: max(8px, env(safe-area-inset-bottom));
-  /* The icon is tiny, but the area that takes a tap is not. */
+  /* The icons are tiny, but the area that takes a tap is not. */
   width: 44px;
   height: 44px;
   padding: 0;
@@ -62,7 +72,8 @@ p {
   -webkit-tap-highlight-color: transparent;
 }
 
-.reset svg {
+.reset svg,
+.cog svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
@@ -70,11 +81,14 @@ p {
   stroke-linejoin: round;
 }
 
-.reset:hover {
+.reset:hover,
+.cog:hover,
+.open .cog {
   color: #8d959b;
 }
 
-.reset:focus-visible {
+.reset:focus-visible,
+.cog:focus-visible {
   outline: 2px solid #8d959b;
   outline-offset: -8px;
   color: #8d959b;
@@ -97,11 +111,7 @@ p {
   -webkit-tap-highlight-color: transparent;
 }
 
-body:has(.settings.open) .start {
-  color: transparent;
-}
-
-/* Under the word Settings, where the maze ball leaves room on every screen. */
+/* At the top, where the maze ball leaves room on every screen. */
 .how {
   position: fixed;
   left: 16px;
@@ -113,10 +123,6 @@ body:has(.settings.open) .start {
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-}
-
-body:has(.settings.open) .how {
-  opacity: 0;
 }
 
 /* Together with the arrows, narrow enough to leave the reset icon free on a small phone. */
@@ -216,70 +222,84 @@ body:has(.settings.open) .how {
   color: #8d959b;
 }
 
-.settings {
-  position: fixed;
-  top: max(6px, env(safe-area-inset-top));
-  left: 12px;
-  right: 12px;
-  max-width: 380px;
-  margin: 0 auto;
-  display: grid;
-  justify-items: center;
-  font: 13px/1.35 system-ui, sans-serif;
-  color: #6b7278;
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-select: none;
+.cog svg {
+  /* Finer, for there is more of it than of the reset icon. */
+  stroke-width: 1.2;
+  transition: transform 0.3s ease;
 }
 
-.settings button {
+.open .cog svg {
+  transform: rotate(45deg);
+}
+
+/* Grows out of the cog, whose row it leaves free but for the way back to the defaults. */
+.settings .body {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  right: 12px;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  max-width: 380px;
+  box-sizing: border-box;
+  padding: 24px 8px 0;
+  display: grid;
+  font: 13px/1.35 system-ui, sans-serif;
+  color: #6b7278;
+  /* Begins from nothing, so that no edge cuts across the maze ball. */
+  background: linear-gradient(rgb(255 255 255 / 0), rgb(255 255 255 / 0.9) 24px);
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(12px) scale(0.94);
+  transform-origin: 10px 100%;
+  transition: opacity 0.2s ease, transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1), visibility 0s 0.28s;
+}
+
+.settings.open .body {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+/* Beside the maze ball it fades out at its right as well. */
+@media (min-aspect-ratio: 1/1) {
+  .settings .body {
+    max-width: 330px;
+    padding-right: 32px;
+    -webkit-mask-image: linear-gradient(to left, transparent, #000 32px);
+    mask-image: linear-gradient(to left, transparent, #000 32px);
+  }
+}
+
+/* The options take its place, unless there is room for both side by side. */
+.balls {
+  transition: opacity 0.2s ease;
+}
+
+@media (max-width: 1000px) {
+  body:has(.settings.open) .balls {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings .body,
+  .cog svg,
+  .balls {
+    transition: none;
+  }
+}
+
+.settings .body button {
   border: 0;
   border-radius: 10px;
   background: none;
   font: inherit;
   color: inherit;
   cursor: pointer;
-  pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
-}
-
-.settings .toggle {
-  height: 44px;
-  padding: 0 20px;
-}
-
-.settings.open .toggle {
-  color: #30363a;
-}
-
-/* Unfolds from no height at all to its own. */
-.settings .body {
-  width: 100%;
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  /* Gone by its lower end, so that no edge cuts across the maze ball. */
-  background: linear-gradient(rgb(255 255 255 / 0.9) calc(100% - 28px), rgb(255 255 255 / 0));
-  transition: grid-template-rows 0.28s ease, opacity 0.2s ease;
-}
-
-.settings.open .body {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.settings .body > div {
-  overflow: hidden;
-  min-height: 0;
-  padding: 0 8px;
-  display: grid;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .settings .body {
-    transition: none;
-  }
 }
 
 .settings h2 {
@@ -295,14 +315,14 @@ body:has(.settings.open) .how {
   margin-bottom: 10px;
 }
 
-.settings .choices button {
+.settings .body .choices button {
   height: 38px;
   padding: 0;
   font-weight: 600;
   color: #8d959b;
 }
 
-.settings .choices button[aria-pressed="true"] {
+.settings .body .choices button[aria-pressed="true"] {
   background: #eef0f1;
   color: #30363a;
 }
@@ -331,13 +351,12 @@ body:has(.settings.open) .how {
 
 .settings .defaults {
   justify-self: center;
-  height: 40px;
-  margin-bottom: 28px;
+  height: 44px;
   padding: 0 16px;
 }
 
 .balls button:focus-visible,
-.settings button:focus-visible {
+.settings .body button:focus-visible {
   outline: 2px solid #8d959b;
   outline-offset: -2px;
 }

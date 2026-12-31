@@ -312,17 +312,19 @@ const frame = plate(top, "yellow", arc(0, 0, EDGE, 0, 360).slice(0, -1), [
   [
     ...arc(0, 0, INNER, 14, 87),
     // The spiral sinks through the plate here, so the plate makes way for the whole of it.
-    ...Array.from({ length: 9 }, (_, i) => winding(8 + i * 7, 0.92)).map(({ x, z }): Flat => [x, -z]),
-    ...arc(0, 0, INNER, 122, 166),
+    ...Array.from({ length: 6 }, (_, i) => winding(8 + i * 7, 0.92)).map(({ x, z }): Flat => [x, -z]),
+    // No lane runs along the rim here, under the orange channel, so it is left narrow.
+    ...arc(0, 0, 7.45, 112, 172),
+    [-6.3, 1.4],
     [3.5, 1.6],
   ],
   between,
   // In front of it, on both sides of the prongs.
   segment(INNER, 206, 328, [4.6, -3.4], [-3.2, -3.4]),
   // Arcs around the turn, and one by the right rim.
-  slot(-2.6, -1.05, 2.62, 0.34, 130, 230),
-  slot(-2.6, -1.05, 3.14, 0.34, 145, 215),
-  slot(0, 0, 5.85, 0.4, -26, 6),
+  slot(-2.6, -1.05, 2.62, 0.45, 134, 220),
+  slot(-2.6, -1.05, 3.3, 0.45, 150, 192),
+  slot(0, 0, 5.8, 0.6, -26, 4),
 ]);
 
 const pins = [24, 156, 206, 334].flatMap((degrees): Moulding[] => {
@@ -350,7 +352,7 @@ const starts = [first, second, third].map(({ stations }) => {
   return { ...at, z: at.z - 0.53 };
 }) as [Vec3, Vec3, Vec3];
 /** Tipped towards the player, as the real one is held to look into it. */
-const opening = fromRotationVector(v(radians(35), 0, 0));
+const opening = fromRotationVector(v(radians(32), 0, 0));
 
 const sections = [first, left, channel, across, back, second, prongs, front, strap, dish, third, right, spiral, home];
 const stepOf = (section: Section) => sections.slice(0, sections.indexOf(section)).reduce((sum, { steps }) => sum + steps, 1);

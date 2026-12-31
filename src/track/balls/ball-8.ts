@@ -1,162 +1,206 @@
 import { type Quat, type Vec3, add, cross, dot, fromRotationVector, multiply, scale, subtract, unit } from "../../simulation/vector";
 import type { Flap, Section, Station, Track } from "../index";
 import { home } from "../moulded";
-import { type Flat, type Moulding, type Plane, arc, circle, fence, plate, rivet, tube } from "../mouldings";
+import { type Moulding, plate, rivet, tube } from "../mouldings";
 import { turnedSolid } from "../shapes";
 import { frame, swingDoor } from "./ball-4-machines";
-import {
-  DEGREE, type Knot, type Made, type Part, type Rest, UP, along, at, bar, course, curl, facingIn, facingOut, hoop, onSeam, seam, strut, towards, vec, wallOn,
-} from "./ball-8-kit";
+import { DEGREE, type Knot, type Made, type Part, UP, along, course, curl, facingIn, hoop, strut, towards, vec, wallOn } from "./ball-8-kit";
 
 export const name = "The nest";
 
-/** How far from the middle the floors on the outside of the nest are, and the hoops that they lie on. */
-const NEST = 5.3;
-const HOOPS = 5.02;
+/**
+ * A ball within a ball: a cage of hoops about the middle, and four turns of track. From home in
+ * front a level ledge goes about the outside of the nest to the right, stands up on edge and
+ * goes over the top of it. From the second home the marble goes in by the gate, round a snail
+ * and down a funnel, and out over a hammock. Then it goes about the bottom of the shell, through
+ * the lantern by turning the ball right over, and up on to the crown, a level ring at the top.
+ *
+ * No lane curves away beneath the marble for long: that would run from under it faster than
+ * hands can follow. They lie flat, or face what they go around.
+ *
+ * Directions are in degrees as seen from above: 0 is right, 90 behind, 180 left, 270 in front.
+ */
 const DOWN = vec(0, -1, 0);
+/** From the middle to the middle of the ledges, and to the outside of the nest's hoops. */
+const LEDGE = 6.02;
+const NEST = 5.02;
+const SHELL = 8.45;
 
-// ---- Home, in front, and all about the outside of the nest.
+const level = (around: number, radius: number, y: number, shape: object = {}): Knot => ({ at: add(scale(towards(0, around), radius), vec(0, y, 0)), up: UP, ...shape });
+/** Which way directions grow there. */
+const onwards = (around: number) => towards(0, around + 90);
+/** A home whose last stretch goes on straight inwards. */
+function homeAt(name: string, around: number, up: number, ends: Knot) {
+  const made = home({ color: "purple", out: towards(up, around), down: DOWN, leaves: "right", level: 90 + up });
+  const [mouth, throat, hollow] = made.sections[0]!.stations as [Station, Station, Station, Station];
+  const [on] = course([{ name, color: "purple", steps: 1, knots: [ends] }], hollow as Knot);
+  return { made, section: { ...made.sections[0]!, name, stations: [mouth, throat, hollow, on!.stations[1]!] } as Section };
+}
 
-const HOME_UP = 10.9;
-const start = home({ color: "purple", out: towards(HOME_UP, 270), down: DOWN, leaves: "left", level: 90 + HOME_UP });
-const shelf = { ...at(0, -1.2, 6.75, UP, { width: 1.7, lips: [0.6, 0.6] }), heading: vec(0, 0, -1) };
-const homeOne: Section = { ...start.sections[0]!, stations: [...start.sections[0]!.stations.slice(0, 3), ...course([{ name: "", color: "purple", steps: 0, knots: [shelf] }], start.sections[0]!.stations[2]! as Knot)[0]!.stations.slice(1)] };
+// ---- From home about the outside of the nest.
+
+const FRONT = 270;
+const SHELF = -1.2;
+const HOME = { ...level(FRONT, 7.05, SHELF, { width: 1.7, lips: [0.6, 0.6] }), heading: scale(towards(0, FRONT), -1) };
+const one = homeAt("home", FRONT, 10.9, HOME);
+
+/** The ledge stands up on edge here, and goes over the top and down across from here. */
+const RISES = 15;
+const orbitWay = scale(onwards(RISES), -1);
+const orbit = (degrees: number, shape: object = {}): Knot => ({
+  at: add(scale(towards(0, RISES), LEDGE * Math.cos(degrees * DEGREE)), scale(UP, LEDGE * Math.sin(degrees * DEGREE))), up: orbitWay, ...shape,
+});
+const BEND = 1.5;
+const upFrom = { at: add(add(scale(towards(0, RISES), LEDGE), scale(orbitWay, BEND)), vec(0, SHELF, 0)), up: UP, heading: scale(orbitWay, -1) };
+/** Where the ledge lies level again, over the way in to the nest. */
+const OVER = 0.15;
+const DROPS = 5.95;
+const downFrom = { at: add(scale(towards(0, RISES), -DROPS), vec(0, OVER + BEND, 0)), up: orbitWay, heading: DOWN };
 
 const outside: Part[] = [
   {
-    name: "pegs", color: "yellow", steps: 4, shape: { width: 2.5, lips: [0.5, 0.5] },
-    knots: [...curl(shelf, 1.45, 90), ...[287, 295, 304, 313].map((t) => onSeam(t, NEST)), onSeam(322, NEST, { width: 1.4 })],
+    name: "pegs", color: "yellow", steps: 3, shape: { width: 2.4, lips: [0.5, 0.5] },
+    knots: [
+      { ...HOME, at: vec(0.36, SHELF, 6.18), heading: vec(1, 0, -1), width: 1.45 }, { ...HOME, at: vec(1.25, SHELF, 5.85), heading: vec(1, 0, -0.05), width: 1.6 },
+      level(292, 6.25, SHELF), level(304, 6.35, SHELF), level(316, 6.35, SHELF), level(325, 6.1, SHELF, { width: 1.4 }),
+    ],
   },
+  { name: "fork", color: "lime", steps: 2, shape: { lips: [0.5, 0.5] }, knots: [level(333, 6.25, SHELF, { width: 2.8 }), level(346, 6.35, SHELF, { width: 2.8 }), { ...upFrom, lips: [0.6, 0.6] }] },
   {
     name: "ledge", color: "orange", steps: 3, shape: { width: 1.4 },
-    knots: [331, 340, 349, 358, 367].map((t, i) => onSeam(t, NEST, { lips: i % 2 ? [0.6, 0] : [0, 0.6] })),
-  },
-  {
-    name: "fork", color: "lime", steps: 2,
-    knots: [onSeam(375, NEST), onSeam(382, NEST, { width: 3 }), onSeam(396, NEST, { width: 3 }), onSeam(403, NEST)],
+    knots: [...curl(upFrom, BEND, 90, { lips: [0.6, 0.6] }), orbit(12, { lips: [0.6, 0] }), orbit(22, { lips: [0, 0.6] }), orbit(33, { lips: [0.6, 0] }), orbit(43, { lips: [0, 0.6] }), orbit(50, { lips: [0.5, 0.5] })],
   },
   { name: "nest rods", color: "purple", steps: 2, knots: [], form: { kind: "rods", apart: 0.8, radius: 0.15 }, tucked: true },
+  { name: "bare beam", color: "yellow", steps: 1, apart: true, shape: { width: 0.95, lips: [0, 0] }, knots: [orbit(80, { width: 1.4, lips: [0.4, 0.4] }), orbit(87), orbit(97), orbit(106, { width: 1.4, lips: [0.4, 0.4] })] },
   {
-    name: "waves", color: "yellow", steps: 3, apart: true,
-    knots: [onSeam(427, NEST), onSeam(434, NEST + 0.3), onSeam(441, NEST), onSeam(448, NEST + 0.3), onSeam(455, NEST), onSeam(462, NEST + 0.3), onSeam(469, NEST)],
+    name: "gates", color: "orange", steps: 2, shape: { width: 2.3, lips: [0.5, 0.5] },
+    knots: [orbit(113), orbit(125), orbit(138), orbit(147, { width: 1.4 })],
   },
   {
-    name: "gates", color: "orange", steps: 2, shape: { width: 2.7, lips: [0.5, 0.5] },
-    knots: [onSeam(476, NEST), onSeam(485, NEST), onSeam(494, NEST), onSeam(501, NEST, { width: 1.4 })],
-  },
-  { name: "bare beam", color: "purple", steps: 1, shape: { width: 0.95, lips: [0, 0] }, knots: [507, 514, 520].map((t) => onSeam(t, NEST)) },
-  {
-    name: "chute", color: "lime", steps: 1, shape: { width: 1.5, lips: [0.65, 0.65] },
-    knots: [onSeam(527, NEST), ...curl({ at: vec(-NEST, 1.25, 0), up: vec(-1, 0, 0), heading: DOWN }, 1.3, 55).reduce<Knot[]>((all, knot) => [...all, knot], [{ at: vec(-NEST, 1.25, 0), up: vec(-1, 0, 0), heading: DOWN }])],
+    name: "chute", color: "lime", steps: 2, shape: { width: 1.5, lips: [0.6, 0.6] },
+    knots: [downFrom, ...curl(downFrom, BEND, 90), { at: add(add(scale(towards(0, RISES), -DROPS), vec(0, OVER, 0)), scale(orbitWay, 2.15)), up: UP, heading: orbitWay }],
   },
 ];
 
 // ---- The second home, on the left, and in through the gate.
 
-const SECOND_UP = 7.7;
-const again = home({ color: "purple", out: towards(SECOND_UP, 180), down: DOWN, leaves: "left", level: 90 + SECOND_UP });
+const LEFT = RISES + 180 + 27;
 const GATE = -1.6;
-const inner = { ...at(-6.4, GATE, 0, UP, { width: 1.8, lips: [0.8, 0.8] }), heading: vec(1, 0, 0) };
-const homeTwo: Section = { ...again.sections[0]!, name: "second home", stations: [...again.sections[0]!.stations.slice(0, 3), ...course([{ name: "", color: "purple", steps: 0, knots: [inner] }], again.sections[0]!.stations[2]! as Knot)[0]!.stations.slice(1)] };
+/** Inside, places are told from the gate: so far on, to the right and up. */
+const inwards = scale(towards(0, LEFT), -1);
+const sideways = cross(inwards, UP);
+const spot = (x: number, y: number, z: number) => add(add(scale(inwards, x), scale(sideways, z)), vec(0, y, 0));
+const way = (x: number, y: number, z: number) => spot(x, y, z);
+const within = (x: number, y: number, z: number, up = UP, shape: object = {}): Knot => ({ at: spot(x, y, z), up: unit(way(up.x, up.y, up.z)), ...shape });
+const INNER = { ...within(-6.2, GATE, 0, UP, { width: 1.8, lips: [0.8, 0.8] }), heading: inwards };
+const two = homeAt("second home", LEFT, 7.7, INNER);
 
 /** A snail inside the nest: the lane goes up and over inside itself, about a middle, in an upright plane. */
-const SNAIL = { x: 0.2, y: 1.15, z: -1.45, from: 2.75, to: 1.05 };
-const snailAt = (degrees: number, shape = {}): Knot => {
+const SNAIL = { x: 0.2, y: 1.3, z: 1.45, from: 2.9, to: 1 };
+const snailAt = (degrees: number): Knot => {
   const a = degrees * DEGREE;
   const radius = SNAIL.from + (SNAIL.to - SNAIL.from) * (degrees / 360);
-  return at(SNAIL.x + radius * Math.sin(a), SNAIL.y - radius * Math.cos(a), SNAIL.z, vec(-Math.sin(a), Math.cos(a), 0), shape);
+  return within(SNAIL.x + radius * Math.sin(a), SNAIL.y - radius * Math.cos(a), SNAIL.z, vec(-Math.sin(a), Math.cos(a), 0));
 };
-const FUNNEL = { at: vec(0, -1.3, 2.35), hole: 0.66, radius: 2, depth: 1 };
+const FUNNEL = { y: -1.3, z: -2.35, hole: 0.66, radius: 2, depth: 1 };
 const CATCH = -3.1;
 const inside: Part[] = [
-  { name: "gate", color: "yellow", steps: 2, shape: { width: 1.5, lips: [0.6, 0.6] }, knots: [at(-5, GATE, 0), at(-3.7, GATE, -0.05), at(-2, GATE, -1)] },
-  { name: "snail", color: "orange", steps: 5, shape: { width: 1.35, lips: [0.5, 0.5] }, knots: [0, 36, 72, 108, 144, 180, 216, 252, 288, 324, 352].map((a) => snailAt(a)) },
-  { name: "way to the funnel", color: "yellow", steps: 1, shape: { width: 1.3, lips: [0.5, 0.5] }, knots: [at(1.15, 0.05, -0.75, UP), { ...at(1.35, -0.3, 1.15, vec(0, 1, 0.25)), heading: vec(0, -0.25, 1) }] },
-  { name: "funnel", color: "purple", steps: 1, knots: [], form: { kind: "bowl", hole: FUNNEL.hole, radius: FUNNEL.radius, depth: FUNNEL.depth, turns: "right", length: 5 } },
+  { name: "gate", color: "yellow", steps: 2, shape: { width: 1.5, lips: [0.6, 0.6] }, knots: [within(-5, GATE, 0), within(-3.7, GATE, 0.05), within(-2, GATE, 1)] },
+  { name: "snail", color: "orange", steps: 5, shape: { width: 1.35, lips: [0.5, 0.5] }, knots: [0, 36, 72, 108, 144, 180, 216, 252, 288, 322].map(snailAt) },
+  { name: "way to the funnel", color: "yellow", steps: 1, shape: { width: 1.3, lips: [0.5, 0.5] }, knots: [{ ...within(0.35, 0.12, 1.05), heading: way(0.75, -0.2, -0.7) }, { ...within(1.35, -0.3, -1.15, vec(0, 1, -0.25)), heading: way(0, -0.25, -1) }] },
+  { name: "funnel", color: "purple", steps: 1, knots: [], form: { kind: "bowl", hole: FUNNEL.hole, radius: FUNNEL.radius, depth: FUNNEL.depth, turns: "left", length: 5 } },
   {
     name: "catch", color: "yellow", steps: 1, apart: true, shape: { width: 1.5, lips: [0.6, 0.6] },
-    knots: [{ ...at(0, CATCH + 0.62, FUNNEL.at.z - 1.25, vec(0, 0.6, 0.8)), heading: vec(0, -0.8, 0.6) }, at(0, CATCH, FUNNEL.at.z, UP, { width: 1.8 }), { ...at(0, CATCH - 0.05, 3.25), heading: vec(0, 0, 1) }],
+    knots: [{ ...within(0, CATCH + 0.62, FUNNEL.z + 1.25, vec(0, 0.6, -0.8)), heading: way(0, -0.8, -0.6) }, within(0, CATCH, FUNNEL.z, UP, { width: 1.8 }), { ...within(0, CATCH - 0.05, -3.25), heading: way(0, 0, -1) }],
   },
 ];
 
-// ---- Out by the hammock and around the shell.
+// ---- Out by the hammock and about the bottom of the shell.
 
-const SHELL = 8.45;
-const HAMMOCK = { from: 3.45, to: 5.45, y: CATCH - 0.13, hung: 1.3 };
-const hammock: Part = {
-  name: "hammock", color: "lime", steps: 1, apart: true, shape: { width: 1.4, lips: [0.5, 0.5] },
-  knots: [at(0, HAMMOCK.y, HAMMOCK.from), at(0, HAMMOCK.y, HAMMOCK.to)],
-};
-/** A place on the way down around the left side, its floor level, by how far around and how high. */
-const tread = (around: number, y: number, radius: number, shape: { width: number }): Knot & { heading: Vec3 } => {
+const HAMMOCK = { from: -3.37, to: -5.5, y: CATCH - 0.13, hung: 1.47 };
+/** A place on the stairs, its floor level but for leaning in a little. */
+const tread = (around: number, y: number, radius: number, shape: object): Knot => {
   const out = towards(0, around);
-  return { at: vec(radius * out.x, y, radius * out.z), up: unit(add(UP, scale(out, -0.12))), heading: vec(out.z, -0.03, -out.x), ...shape };
+  return { at: add(scale(out, radius), vec(0, y, 0)), up: unit(add(UP, scale(out, -0.12))), heading: add(onwards(around), vec(0, -0.03, 0)), ...shape };
 };
+/** Out by the hammock, the way goes on around from here. */
+const OUT = LEFT - 90;
 /** Each stair ends a little over the start of the next one down. */
 const stairs = [0, 1, 2].map((i): Part => {
-  const [from, wide, narrow] = [249 - 22 * i, { width: 1.75 }, { width: 1.4 }];
+  const [from, wide, narrow] = [OUT + 24 + 22 * i, { width: 1.75 }, { width: 1.4 }];
   const [y, radius] = [-3.98 - 0.42 * i, 6.35 - 0.1 * i];
-  return { name: `stair ${i + 1}`, color: "orange", steps: 1, apart: true, shape: { lips: [0.6, 0.6] }, knots: [tread(from, y, radius, wide), tread(from - 11, y - 0.02, radius, i < 2 ? { width: 1.6 } : wide), tread(from - 24.5, y - 0.05, radius - 0.03, i < 2 ? narrow : wide)] };
+  return { name: `stair ${i + 1}`, color: "orange", steps: 1, apart: true, shape: { lips: [0.6, 0.6] }, knots: [tread(from, y, radius, wide), tread(from + 11, y - 0.02, radius, i < 2 ? { width: 1.6 } : wide), tread(from + 24.5, y - 0.05, radius - 0.03, i < 2 ? narrow : wide)] };
 });
-const LANTERN = { up: -8, around: 317, radius: 1.15 };
+const LOW = OUT + 100;
+const LANTERN = { up: -4, around: 102, radius: 1.15, foot: 5.75 };
 const lanternOut = towards(LANTERN.up, LANTERN.around);
-const HIGH = 7.3;
+
+// ---- The crown.
+
+const CROWN = { y: 5.6, radius: 5.65 };
+const crown = (around: number, shape: object = {}): Knot => level(around, CROWN.radius, CROWN.y, shape);
+/** On the upright wall that leads up from the lantern: aside from its middle and up, and how far it has rolled over to lie level. */
+const lift = (aside: number, y: number, rolled: number, heading: [number, number], shape: object = {}): Knot => {
+  const [out, side] = [towards(0, LANTERN.around), towards(0, LANTERN.around - 90)];
+  const back = 5.72 - 0.19 * (y - 0.9);
+  const a = rolled * DEGREE;
+  return { at: add(add(scale(out, back), scale(side, aside)), vec(0, y, 0)), up: add(scale(out, Math.cos(a)), scale(UP, Math.sin(a))), heading: add(scale(side, heading[0]), add(scale(UP, heading[1]), scale(out, -0.19 * heading[1]))), ...shape };
+};
 const outer: Part[] = [
-  hammock,
+  { name: "hammock", color: "lime", steps: 1, apart: true, shape: { width: 1.4, lips: [0.5, 0.5] }, knots: [within(0, HAMMOCK.y, HAMMOCK.from), within(0, HAMMOCK.y, HAMMOCK.to)] },
   {
     name: "way out", color: "yellow", steps: 2, apart: true, shape: { width: 1.5, lips: [0.6, 0.6] },
-    knots: [{ ...at(0, HAMMOCK.y - 0.1, 5.65), heading: vec(0, 0, 1) }, { ...at(-0.75, -3.4, 6.55), heading: vec(-0.75, -0.05, 0.4) }, { ...tread(252, -3.5, 6.4, { width: 1.4 }) }, tread(246, -3.53, 6.35, { width: 1.4 })],
+    knots: [{ ...within(0, HAMMOCK.y - 0.1, -5.62), heading: way(0, 0, -1) }, { ...within(-0.36, -3.38, -6.5), heading: way(-1, -0.03, -1) }, { ...within(-1.25, -3.43, -6.85), heading: way(-1, -0.03, 0.05) }, tread(OUT + 26, -3.53, 6.4, { width: 1.4 })],
   },
   ...stairs,
   {
     name: "thin rail", color: "purple", steps: 4, shape: { width: 0.5, lips: [0.15, 0.15] },
-    knots: [facingIn(-39, 163, 8.1, { width: 1.5, lips: [0.6, 0.6] }), facingIn(-46, 146, SHELL, { width: 1.1, lips: [0.3, 0.3] }), facingIn(-51, 133, SHELL, { width: 0.6, lips: [0.16, 0.16] }), facingIn(-54, 116, SHELL), facingIn(-53, 98, SHELL, { width: 0.6, lips: [0.16, 0.16] }), facingIn(-50, 84, SHELL, { width: 1.1, lips: [0.3, 0.3] })],
+    knots: [facingIn(-39, LOW + 5, 8.1, { width: 1.5, lips: [0.6, 0.6] }), facingIn(-46, LOW + 20, SHELL, { width: 1.1, lips: [0.3, 0.3] }), facingIn(-51, LOW + 33, SHELL, { width: 0.6, lips: [0.16, 0.16] }), facingIn(-54, LOW + 50, SHELL), facingIn(-52, LOW + 67, SHELL, { width: 0.6, lips: [0.16, 0.16] }), facingIn(-48, LOW + 80, SHELL, { width: 1.1, lips: [0.3, 0.3] })],
   },
   {
     name: "switchbacks", color: "orange", steps: 4, shape: { width: 1.35, lips: [0.6, 0.6] },
-    knots: [facingIn(-48, 73, SHELL), facingIn(-41, 63, SHELL), facingIn(-30, 59, SHELL), facingIn(-24, 50, SHELL), facingIn(-30, 41, SHELL), facingIn(-43, 38, SHELL), facingIn(-49, 28, SHELL), facingIn(-46, 16, SHELL)],
+    knots: [[-45, 90], [-38, 98.5], [-28.5, 101], [-22.5, 111], [-28.5, 121], [-41, 124], [-49, 135], [-46, 146]].map(([up, on]) => facingIn(up!, LOW + on!, SHELL)),
   },
-  { name: "garden gates", color: "lime", steps: 3, shape: { width: 1.5, lips: [0.6, 0.6] }, knots: [facingIn(-43, 4, SHELL), facingIn(-39, -9, SHELL), facingIn(-35, -22, SHELL), facingIn(-30, -35, SHELL)] },
-  { name: "lantern lane", color: "yellow", steps: 1, shape: { lips: [0.5, 0.5] }, knots: [facingIn(-23, -42, SHELL), facingIn(-15.5, -43, SHELL - 0.03)] },
-  { name: "lantern", color: "purple", steps: 1, knots: [], form: { kind: "dish", radius: LANTERN.radius, wall: 0.5, gaps: [{ at: 180, wide: 66 }] } },
-  { name: "lantern's other end", color: "purple", steps: 1, knots: [], form: { kind: "dish", radius: LANTERN.radius, wall: 0.5, gaps: [{ at: 0, wide: 66 }] } },
-  { name: "lift", color: "lime", steps: 2, apart: true, knots: [facingOut(3.5, 317, 5.72), facingOut(12, 317, 6), facingOut(24, 318, 6.55), facingOut(36, 322, 7.1), facingOut(46, 330, HIGH)] },
-  { name: "roundabout", color: "yellow", steps: 1, knots: [], form: { kind: "dish", radius: 2, wall: 0.6, gaps: [{ at: 0, wide: 40 }, { at: 180, wide: 40 }] } },
+  { name: "garden gates", color: "lime", steps: 3, shape: { width: 1.5, lips: [0.6, 0.6] }, knots: [[-41, 159], [-39, 172], [-39, 185], [-38, 197]].map(([up, on]) => facingIn(up!, LOW + on!, SHELL)) },
+  { name: "lantern lane", color: "yellow", steps: 2, shape: { lips: [0.5, 0.5] }, knots: [facingIn(-33, LANTERN.around - 11, SHELL), facingIn(-23, LANTERN.around - 1, SHELL), facingIn(-12, LANTERN.around, SHELL - 0.02, { width: 1.3 })] },
+  { name: "lantern", color: "purple", steps: 1, knots: [], form: { kind: "dish", radius: LANTERN.radius, wall: 0.5, gaps: [{ at: 180, wide: 80 }] } },
+  { name: "lantern's other end", color: "purple", steps: 1, knots: [], form: { kind: "dish", radius: LANTERN.radius, wall: 0.5, gaps: [{ at: 0, wide: 80 }] } },
   {
-    name: "wavy wall", color: "orange", steps: 3, apart: true,
-    knots: [facingOut(63, 32, HIGH), facingOut(55, 48, HIGH), facingOut(47, 62, HIGH), facingOut(43, 77, HIGH), facingOut(43, 92, HIGH), facingOut(48, 107, HIGH)].map((knot, i) => ({ ...knot, lips: i % 2 ? [0.45, 0.9] : [0.9, 0.45] })),
+    name: "lift", color: "lime", steps: 3, apart: true, shape: { width: 1.4, lips: [0.55, 0.55] },
+    knots: [lift(0, 0.72, 0, [0, 1]), lift(0, 2.2, 6, [0, 1]), lift(0, 3.6, 10, [0, 1]), lift(0.5, 5.0, 20, [0.7, 0.7]), lift(1.8, 5.6, 45, [1, 0.05]), crown(71)],
   },
-  { name: "tunnel", color: "lime", steps: 3, knots: [facingOut(52, 124, HIGH), facingOut(50, 143, HIGH), facingOut(43, 159, HIGH)] },
+  { name: "wavy wall", color: "orange", steps: 3, knots: [58, 44, 30, 16, 2].map((on, i) => crown(on, { lips: i % 2 ? [0.45, 0.9] : [0.9, 0.45] })) },
+  { name: "tunnel", color: "lime", steps: 3, knots: [crown(-10), crown(-24), crown(-38), crown(-49)] },
+  { name: "roundabout", color: "yellow", steps: 1, knots: [], form: { kind: "dish", radius: 1.95, wall: 0.6, gaps: [{ at: 0, wide: 48 }, { at: 180, wide: 48 }] } },
+  { name: "step down", color: "orange", steps: 1, apart: true, knots: [level(-90, 5.5, CROWN.y - 0.05), level(-99, 5.65, CROWN.y - 0.08), level(-107, 5.7, CROWN.y - 0.1)] },
   { name: "far rods", color: "purple", steps: 2, knots: [], form: { kind: "rods", apart: 0.8, radius: 0.15 }, tucked: true },
-  { name: "finish", color: "yellow", steps: 3, finish: true, apart: true, shape: { width: 1.5, lips: [0.8, 0.8] }, knots: [facingOut(38, 202, HIGH), facingOut(44, 217, HIGH), facingOut(52, 232, HIGH), facingOut(56, 253, HIGH), facingOut(54, 270, HIGH), facingOut(49, 281, HIGH)] },
+  { name: "finish", color: "yellow", steps: 3, finish: true, apart: true, shape: { width: 1.5, lips: [0.8, 0.8] }, knots: [level(-150, 5.65, CROWN.y - 0.25), level(-168, 5.65, CROWN.y - 0.3), level(-190, 5.65, CROWN.y - 0.35), level(-212, 5.65, CROWN.y - 0.4)] },
 ];
 
 const sections: Made[] = [
-  { ...homeOne, stations: [...homeOne.stations] },
-  ...course(outside, shelf),
-  { ...homeTwo, stations: [...homeTwo.stations] },
-  ...course(inside, inner),
+  { ...one.section, stations: [...one.section.stations] },
+  ...course(outside, HOME),
+  { ...two.section, stations: [...two.section.stations] },
+  ...course(inside, INNER),
   ...course(outer),
 ];
 const named = (title: string) => sections.find(({ name }) => name === title)!;
 const plain = { width: 1.4, rim: 0, lips: [0.4, 0.4] } as const;
 {
-  const facing = (it: Station, turned = 1): Station => ({ ...it, rolling: undefined, heading: scale(it.heading, turned) });
   const rodsBetween = (title: string, before: string, after: string, middle: Knot[]) => {
-    const [from, to] = [facing(named(before).stations.at(-1)!), facing(named(after).stations[0]!)];
+    const [from, to] = [{ ...named(before).stations.at(-1)!, rolling: undefined }, { ...named(after).stations[0]!, rolling: undefined }];
     const near = (it: Station, on: number, above: number) => add(it.at, add(scale(it.heading, on), scale(it.up, above)));
     named(title).stations = course([{ name: title, color: "purple", steps: 1, knots: [{ ...from, at: near(from, -0.5, -0.1) }, { ...from, at: near(from, -0.1, 0) }, ...middle, { ...to, at: near(to, 0.15, 0.12) }, { ...to, at: near(to, 0.5, 0) }] as Knot[] }])[0]!.stations;
   };
-  rodsBetween("nest rods", "fork", "waves", [onSeam(411, NEST), onSeam(419, NEST)]);
-  rodsBetween("far rods", "tunnel", "finish", [facingOut(38, 172, HIGH), facingOut(36, 187, HIGH)]);
+  rodsBetween("nest rods", "ledge", "bare beam", [orbit(60), orbit(70)]);
+  rodsBetween("far rods", "step down", "finish", [level(-121, 5.65, CROWN.y - 0.1), level(-136, 5.65, CROWN.y - 0.1)]);
 }
-named("funnel").stations = [{ at: FUNNEL.at, heading: vec(0, 0, 1), up: UP, ...plain }];
+named("funnel").stations = [{ at: spot(0, FUNNEL.y, FUNNEL.z), heading: way(0, 0, -1), up: UP, ...plain }];
 const enters = named("lantern lane").stations.at(-1)!.heading;
 named("lantern").stations = [{ at: scale(lanternOut, SHELL), heading: enters, up: scale(lanternOut, -1), ...plain }];
 const leaves = named("lift").stations[0]!.heading;
-named("lantern's other end").stations = [{ at: scale(lanternOut, 5.75), heading: leaves, up: lanternOut, ...plain }];
-const HUB = towards(63, 354);
-named("roundabout").stations = [{ at: scale(HUB, 7.15), heading: named("wavy wall").stations[0]!.heading, up: HUB, ...plain }];
+named("lantern's other end").stations = [{ at: scale(lanternOut, LANTERN.foot), heading: leaves, up: lanternOut, ...plain }];
+named("roundabout").stations = [{ at: add(scale(towards(0, -70), 4.95), vec(0, CROWN.y - 0.02, 0)), heading: scale(onwards(-70), -1), up: UP, ...plain }];
 
 // ---- What stands on the lanes.
 
@@ -177,26 +221,25 @@ const stationAt = (title: string, far: number): Station => {
 };
 
 /** How far along each peg stands, and how far to the right of the middle. */
-export const PEGS = [[3.9, 0.38], [5.4, -0.38], [6.9, 0.38], [8.3, -0.38]] as const;
+export const PEGS = [[3.1, 0.38], [4.5, -0.38], [5.9, 0.38]] as const;
 const pegLane = along(named("pegs").stations);
 const pegs = PEGS.map(([far, right]) => peg(pegLane.spot(far, right), pegLane.ringAt(far).up, "purple"));
 /** The left way ends at a wall. */
-const forked = wallOn(named("fork").stations, "orange", [[1.7, 0], [3.2, 0], [4.1, -1.5]], 0.75);
-const gates = ([[1.45, -1.35, 0.05], [3.05, 1.35, -0.05]] as const).map(([far, from, to]) => wallOn(named("gates").stations, "purple", [[far, from], [far, to]], 0.75));
+const forked = wallOn(named("fork").stations, "orange", [[1.0, 0], [2.7, 0], [3.7, -1.35]], 0.75);
+const gates = ([[1.35, -1.15, 0.0], [2.9, 1.15, 0.0]] as const).map(([far, from, to]) => wallOn(named("gates").stations, "purple", [[far, from], [far, to]], 0.75));
 
 const door = swingDoor(stationAt("gate", 1.25), { portal: "purple", door: "lime" });
 named("gate").flaps = [door.door];
 
 {
   const middle = (HAMMOCK.from + HAMMOCK.to) / 2;
-  const hammock = named("hammock");
   const slung = (z: number): Station[] =>
     [[-0.93, 0.35, 0, 1], [-0.93, 0.95, 0, 1], [-0.5, HAMMOCK.hung + 0.07, 0.8, 0.45], [0, HAMMOCK.hung + 0.13, 1, 0], [0.5, HAMMOCK.hung + 0.07, 0.8, -0.45], [0.93, 0.95, 0, -1], [0.93, 0.35, 0, -1]].map(([x, y, dx, dy]) => ({
-      at: vec(x!, HAMMOCK.y + y!, z), heading: vec(dx!, dy!, 0), up: vec(-dy!, dx!, 0), width: 0.3, rim: 0, thickness: 0.16,
+      at: spot(x!, HAMMOCK.y + y!, z), heading: way(dx!, dy!, 0), up: way(-dy!, dx!, 0), width: 0.3, rim: 0, thickness: 0.16,
     }));
-  hammock.hinge = {
-    at: vec(0, HAMMOCK.y + HAMMOCK.hung, middle), axis: vec(0, 0, 1), limits: [-22 * DEGREE, 22 * DEGREE], drag: 4,
-    axle: { from: 0.72, to: 1.5, light: true }, bars: [slung(HAMMOCK.from + 0.28), slung(HAMMOCK.to - 0.28)],
+  named("hammock").hinge = {
+    at: spot(0, HAMMOCK.y + HAMMOCK.hung, middle), axis: way(0, 0, 1), limits: [-22 * DEGREE, 22 * DEGREE], drag: 4,
+    axle: { from: 0.72, to: 1.5, light: true }, bars: [slung(HAMMOCK.from - 0.28), slung(HAMMOCK.to + 0.28)],
   };
 }
 
@@ -208,7 +251,7 @@ function gardenGate(on: Station, side: 1 | -1): { flap: Flap; post: Moulding[] }
   const leaf = (x: number): Station => ({ at: place(0.08, 0.98, side * (aside - x)), heading: scale(right, -side), up: ahead, width: 0.5, rim: 0, thickness: 0.16 });
   return {
     flap: {
-      color: "orange", at: place(0, 0.98, side * aside), axis: scale(above, side), limits: [0, 78 * DEGREE], drag: 3,
+      color: "orange", at: place(0, 0.98, side * aside), axis: scale(above, -side), limits: [0, 78 * DEGREE], drag: 3,
       axle: { from: 0.12, to: 0.62, light: true },
       bars: [[leaf(-0.15), leaf(reach)]],
     },
@@ -221,8 +264,8 @@ named("garden gates").flaps = garden.map(({ flap }) => flap);
 /** Between the lantern's two ends stand bars, with a ring about them halfway. Over the ways in and out they are half as long. */
 const lantern: Moulding[] = [];
 {
-  const [top, bottom] = [scale(lanternOut, SHELL), scale(lanternOut, 5.75)];
-  const middle = scale(lanternOut, (SHELL + 5.75) / 2);
+  const [top, bottom] = [scale(lanternOut, SHELL), scale(lanternOut, LANTERN.foot)];
+  const middle = scale(lanternOut, (SHELL + LANTERN.foot) / 2);
   const wall = LANTERN.radius + 0.08;
   const [doorIn, doorOut] = [scale(enters, -1), leaves];
   const across = cross(lanternOut, doorOut);
@@ -255,18 +298,17 @@ const stop = (() => {
 // ---- The nest itself.
 
 const nest: Moulding[] = [
-  hoop("purple", UP, HOOPS - 0.22, 0.7),
-  hoop("purple", towards(0, 45), HOOPS - 0.22, 0.7),
-  hoop("purple", UP, HOOPS - 0.22, 0.6, { off: 3.6 }),
-  hoop("purple", UP, HOOPS - 0.22, 0.6, { off: -4 }),
+  hoop("purple", UP, NEST - 0.22, 0.7),
+  ...[RISES, 75, 165].map((on) => hoop("purple", onwards(on), NEST - 0.22, 0.6)),
+  ...[3.6, -4.1].map((off) => hoop("purple", UP, NEST - 0.22, 0.6, { off })),
 ];
 const dressing: Record<string, Moulding[]> = {
   pegs: [...nest, ...pegs],
   fork: [forked],
   gates,
   gate: [door.portal],
-  catch: [around("catch", 2.6, "purple", 1.0, 0.36, 0.36)],
-  "way out": [around("way out", 0.22, "purple", 1.0, 0.36, 0.36)],
+  catch: [around("catch", 2.6, "purple", 1.02, 0.36, 0.36)],
+  "way out": [around("way out", 0.22, "purple", 1.02, 0.36, 0.48)],
   "garden gates": garden.flatMap(({ post }) => post),
   lantern,
   roundabout,
@@ -288,9 +330,9 @@ function waiting({ hollow }: { hollow: Station }): Vec3 {
 
 const total = (until: string) => sections.slice(0, sections.findIndex(({ name }) => name === until)).reduce((sum, { steps }) => sum + steps, 0);
 export const ball: Track = {
-  start: waiting(start),
-  opening: heldAt(270, -20),
-  later: [{ step: total("second home") + 1, start: waiting(again), opening: heldAt(180, 70) }],
+  start: waiting(one.made),
+  opening: heldAt(FRONT, -20),
+  later: [{ step: total("second home") + 1, start: waiting(two.made), opening: heldAt(LEFT, 30) }],
   ring: "purple",
   sections,
 };

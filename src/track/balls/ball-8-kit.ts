@@ -183,7 +183,8 @@ export const strut = (color: Moulding["color"], from: Vec3, to: Vec3, up: Vec3, 
 /** Part of a hoop about the middle of the ball, or about a line through it: from one angle to another around `axis`. */
 export function hoop(color: Moulding["color"], axis: Vec3, radius: number, wide: number, { off = 0, from = 0, to = 360, high = 0.22, start = UP }: { off?: number; from?: number; to?: number; high?: number; start?: Vec3 } = {}): Moulding {
   const line = unit(axis);
-  const zero = unit(subtract(start, scale(line, dot(start, line))));
+  const aside = Math.abs(dot(unit(start), line)) > 0.99 ? vec(1, 0, 0) : start;
+  const zero = unit(subtract(aside, scale(line, dot(aside, line))));
   const other = cross(line, zero);
   const round = to - from >= 360;
   const inner = Math.sqrt(radius ** 2 - off ** 2);

@@ -171,7 +171,7 @@ const doors = drum(drumAt, DOWN, v(0.9, 0, 0.42), v(-0.4, 0, 0.92), { dish: "pur
 const toDrum: Section = { name: "way to the drum", color: "lime", steps: 1, stations: lane([from(bridge.end), from(doors.entry)], usual) };
 
 /** The dial right under the top: a cup in the middle, and a ring around it that goes three quarters of the way around. */
-const DIAL = { y: 7.95, cup: 1.25, ring: 2.27, width: 1.2 };
+const DIAL = { y: 7.95, cup: 1.45, ring: 2.27, width: 1.2 };
 const dialAt = v(0.1, DIAL.y, 0.3);
 /** Around the dial, in degrees from the right by way of the front. */
 const onDial = (degrees: number, radius: number, y = DIAL.y, rest: Partial<Place> = {}): Place => {
@@ -189,7 +189,7 @@ const dialCup: Section = {
   color: "orange",
   steps: 1,
   stations: [{ at: dialAt, heading: v(Math.cos(1.5), 0, Math.sin(1.5)), up: DOWN, width: 1.5, rim: 0, lips: [0, 0] }],
-  form: { kind: "dish", radius: DIAL.cup, wall: 0.7, gaps: [{ at: 0, wide: 66 }] },
+  form: { kind: "dish", radius: DIAL.cup, wall: 0.7, gaps: [{ at: 0, wide: 60 }] },
 };
 const DIAL_FROM = 62;
 const [TEETH, TOOTH] = [7, 34];
@@ -263,12 +263,12 @@ const spring: Section = {
 };
 const eye = last(spring.stations);
 const LOW = SPRING.x - 1.65;
-const leftBend = bend(v(LOW, 1.25, -4.3), v(0, 0, -1), v(1, 0, 0), 2.05, { lips: [0.9, 0.9] });
+const leftBend = bend(v(LOW, 1.25, -3.35), v(0, 0, -1), v(1, 0, 0), 3, { lips: [0.9, 0.9] });
 const through: Section = {
   name: "behind the spring",
   color: "orange",
   steps: 2,
-  stations: lane([onLeft(LOW, eye.at.y, 0.45, { lips: [0.95, 0.95], heading: v(0, 0, -1), width: 1.7 }), onLeft(LOW, eye.at.y, -1.2, { heading: v(0, 0, -1), lips: [0.95, 0.95] }), ...leftBend, onBack(-4, 1.25, -6.35, { heading: v(1, 0, 0), width: 1.8, lips: [1, 0.8] })], usual),
+  stations: lane([onLeft(LOW, eye.at.y, 0.45, { lips: [0.95, 0.95], heading: v(0, 0, -1), width: 1.7 }), onLeft(LOW, eye.at.y, -1.2, { heading: v(0, 0, -1), lips: [0.95, 0.95] }), ...leftBend, onBack(-3.45, 1.25, -6.35, { heading: v(1, 0, 0), width: 1.8, lips: [1, 0.8] })], usual),
 };
 
 {
@@ -285,7 +285,7 @@ const signalled: Section = {
   name: "signal",
   color: "lime",
   steps: 2,
-  stations: lane([from(last(through.stations)), onBack(-2.6, 1.25, BACK, { heading: v(1, 0, 0) }), onBack(-1.3, 1.25, BACK, { heading: v(1, 0.1, 0), width: 1.55 }), onBack(-0.1, 1.42, BACK - 0.02, { width: 1.12, lips: [0.6, 0.6], heading: ALONG })], { width: 1.8, lips: [1.1, 1] }),
+  stations: lane([from(last(through.stations)), onBack(-2.35, 1.25, BACK, { heading: v(1, 0, 0) }), onBack(-1.2, 1.27, BACK, { heading: v(1, 0.1, 0), width: 1.55 }), onBack(-0.1, 1.42, BACK - 0.02, { width: 1.12, lips: [0.6, 0.6], heading: ALONG })], { width: 1.8, lips: [1.1, 1] }),
 };
 const semaphore = signal(signalled.stations[1]!, { arm: "purple", weight: "orange", post: "yellow" });
 signalled.mouldings = semaphore.mouldings;
@@ -317,7 +317,7 @@ const hump: Section = {
   name: "hump",
   color: "orange",
   steps: 2,
-  stations: lane([from(last(offRods.stations)), ...slant(onRight(FAR, 2.55, -3.6), onRight(FAR, 4.35, -0.7), 0.36, 8, { width: 1.3, lips: [0.4, 0.4] }), onRight(FAR - 0.05, 4.45, 0.4, { heading: v(0, -0.6, 0.8), lips: [0.7, 0.45] })], usual),
+  stations: lane([from(last(offRods.stations)), ...slant(onRight(FAR, 2.55, -3.6), onRight(FAR, 4.35, -0.7), 0.3, 8, { width: 1.3, lips: [0.5, 0.5] }), onRight(FAR - 0.05, 4.45, 0.4, { heading: v(0, -0.6, 0.8), lips: [0.9, 0.6] })], usual),
 };
 const beam: Section = {
   name: "beam",

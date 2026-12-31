@@ -1,9 +1,9 @@
-import { type Quat, type Vec3, add, cross, fromRotationVector, multiply, rotate, scale, unit } from "../../simulation/vector";
+import { type Quat, type Vec3, add, fromRotationVector, multiply, scale, unit } from "../../simulation/vector";
 import type { Section, Station, Track } from "../index";
 import { home } from "../moulded";
 import { type Flat, type Moulding, arc, circle, fence, plate, tube } from "../mouldings";
 import {
-  DEGREE, HALF, LIPS, type Three, across, alongside, at, bar, beneath, curl, floorOf, lane, last, level, onFront, onLeft, onTop, onwards, pane, peg, place, ring, rivets, strip,
+  DEGREE, HALF, LIPS, type Three, across, alongside, at, bar, beneath, curl, lane, last, level, onFront, onLeft, onTop, pane, peg, place, ring, rivets, strip,
 } from "./ball-3-kit";
 
 export const name = "Crossed plates";
@@ -48,9 +48,10 @@ const rimAt = (degrees: number, extra = {}): Station => {
   const [x, h] = around(degrees, RIM + 0.12 - 0.22 * Math.cos((degrees - 90) * 8 * DEGREE) * (Math.abs(degrees - 90) < 50 ? -1 : 0) - 0.12);
   return onFront(x, h, Math.sin(degrees * DEGREE), -Math.cos(degrees * DEGREE), { ...LIPS(0.5, 0.4), ...extra });
 };
-const overTop: Section = lane("over the top", "lime", 5, [last(firstWall), ...[160, 135, 112, 90, 68, 45, 23].map((d) => rimAt(d)), onFront(6.05, 1.35, -1, 0.1, LIPS(0.6, 0.5)),
+const overTop: Section = lane("over the top", "lime", 5, [last(firstWall), ...[160, 135, 112, 90, 68, 45].map((d) => rimAt(d)),
+  onFront(7.2, 2.35, 0, -1, LIPS(0.6, 0.5)), onFront(6.88, 1.55, -0.71, -0.71, LIPS(0.6, 0.4)), onFront(6.1, 1.22, -1, 0, LIPS(0.6, 0.4)),
   // A hair higher than the board that it leads on to.
-  { ...onFront(4.6, 2.3, -1, 0.1, LIPS(0.5)), at: place([4.6, -0.16, 2.3]) }, { ...onFront(3.55, 2.3, -1, 0, LIPS(0.5)), at: place([3.55, -0.16, 2.3]) }], {
+  { ...onFront(4.85, 1.8, -0.9, 0.45, LIPS(0.5)), at: place([4.85, -0.16, 1.8]) }, { ...onFront(3.55, 2.3, -1, 0, LIPS(0.5)), at: place([3.55, -0.16, 2.3]) }], {
   mouldings: [118, 62].map((d) => {
     const [x, h] = around(d, RIM);
     return tube(place([x - 0.2 * Math.sin(d * DEGREE), -0.55, h + 0.2 * Math.cos(d * DEGREE)]), place([Math.sin(d * DEGREE), 0, -Math.cos(d * DEGREE)]), "purple", 1.02, 1.2, 0.45);
@@ -139,10 +140,18 @@ const archAt = (degrees: number): Station => {
   const [x, h] = around(degrees, ARCH.radius);
   return at([ARCH.x + x, ARCH.y, ARCH.h + h], [Math.sin(degrees * DEGREE), 0, -Math.cos(degrees * DEGREE)], [0, 1, 0], LIPS(0.6));
 };
+/** On its way up the strap rolls a quarter over, about the line that the marble follows. */
+const rollingOver = (h: number): Station => {
+  const share = (h - 3.2) / 1.8;
+  const turned = 90 * share * share * (3 - 2 * share) * DEGREE;
+  const [x, y] = [-1.36, 3.95];
+  const facing: Three = [-Math.cos(turned), Math.sin(turned), 0];
+  const swing = 0.5 * 6 * share * (1 - share) * (Math.PI / 2 / 1.8);
+  return at([x - 0.5 * facing[0], y - 0.5 * facing[1], h], [-swing * Math.sin(turned), -swing * Math.cos(turned), 1], facing, LIPS(0.6));
+};
 const arch: Section = lane("arch", "lime", 4, [
   last(rail),
-  at([-0.87, CLIMB, 3.3], [0, 0, 1], [-1, 0, 0], LIPS(0.5)),
-  at([-1.05, 3.6, 4.4], [0, 0, 1], [-0.7, 0.7, 0], LIPS(0.6)),
+  ...[3.2, 3.5, 3.9, 4.3, 4.7, 5].map(rollingOver),
   ...[180, 140, 90, 40, 0].map(archAt),
 ]);
 const floorFrom = at([3.8, 3.15, 2.05], [0, 0, -1], [0, 1, 0], LIPS(0.6));
@@ -190,8 +199,9 @@ const DOOR = { y: -2.4, floor: -7.45 };
 const bottom: Section = lane("beneath", "yellow", 3, [
   at([3.85, -2.43, -6.42], [-1, -0.5, 0], UP, LIPS(0.5)),
   at([2.8, -2.85, -6.6], [-1, -0.1, -0.25], UP, LIPS(0.5)),
-  at([1.4, -2.75, -7.15], [-1, 0.2, -0.3], UP, LIPS(0.5)),
-  at([0, DOOR.y, DOOR.floor], [-1, 0.15, -0.1], UP, LIPS(0.5)),
+  at([1.35, DOOR.y - 0.03, -7.2], [-1, 0.06, -0.25], UP, LIPS(0.5)),
+  at([0, DOOR.y, DOOR.floor], [-1, 0, -0.12], UP, LIPS(0.5)),
+  at([-1, DOOR.y + 0.03, -7.57], [-1, 0.08, -0.1], UP, LIPS(0.5)),
 ]);
 /** Hangs in the doorway from its upper edge. */
 const HUNG = 1.85;
@@ -203,7 +213,7 @@ bottom.flaps = [
     limits: [-82 * DEGREE, 82 * DEGREE],
     drag: 3,
     axle: { from: 0.5, to: 1.16, light: true },
-    bars: [[HUNG, 1.2, 0.27].map((height) => at([0.1, DOOR.y, DOOR.floor + height], [0, 0, -1], [1, 0, 0], { width: 0.95, thickness: 0.2, lips: [0.05, 0.05] }))],
+    bars: [[HUNG, 1.2, 0.27].map((height) => at([0.1, DOOR.y, DOOR.floor + height], [0, 0, -1], [1, 0, 0], { width: 0.8, thickness: 0.2, lips: [0.05, 0.05] }))],
   },
 ];
 
@@ -212,7 +222,7 @@ bottom.flaps = [
 const upLow = at([-5.7, -2, -5.15], [0, 1, 0], UP, LIPS(0.6));
 const snake: Section = lane("snake", "yellow", 3, [
   last(bottom),
-  at([-1.7, -1.75, -7.75], [-1, -0.1, 0], UP, LIPS(0.5)),
+  at([-2.1, -2.2, -7.6], [-1, 0, 0.1], UP, LIPS(0.5)),
   at([-3.5, -2.9, -7], [-0.8, -0.6, 0.35], UP, LIPS(0.5)),
   at([-5.1, -3.6, -5.7], [-0.8, 0.15, 0.3], UP, LIPS(0.5, 0.6)),
   upLow,
@@ -315,18 +325,25 @@ const pins = [-160, -100, -25, 40].map((degrees) => {
 });
 maze.mouldings = [...maze.mouldings!, levelPlate, acrossPlate, alongPlate, ...pins, ...holds];
 
-/** Held with home towards the player and a little down, so that the walls behind it stand up. */
-function opening(): Quat {
-  const [sin, cos] = [Math.sin(HOME * DEGREE), Math.cos(HOME * DEGREE)];
-  const tilt = fromRotationVector(scale(place([-sin, cos, 0]), 24 * DEGREE));
-  return multiply(fromRotationVector({ x: 0, y: -25 * DEGREE, z: 0 }), tilt);
+/** Degrees that a home is held down by when play begins there. */
+const TIP = 24;
+/** Held with a home towards the player and a little down, so that what is behind it stands up. */
+function heldAt(azimuth: number, turned: number): Quat {
+  const [sin, cos] = [Math.sin(azimuth * DEGREE), Math.cos(azimuth * DEGREE)];
+  const tilt = fromRotationVector(scale(place([-sin, cos, 0]), TIP * DEGREE));
+  return multiply(fromRotationVector({ x: 0, y: turned * DEGREE, z: 0 }), tilt);
 }
-const waiting = ({ hollow }: { hollow: Station }, by = 0.55) => add(hollow.at, scale(unit(hollow.up), by));
+/** Where the marble then lies: a little back up the curve by which the home leaves the shell. */
+function waiting({ hollow }: { hollow: Station }): Vec3 {
+  const [up, back] = [unit(hollow.up), scale(unit(hollow.heading), -1)];
+  const middle = add(hollow.at, scale(up, 2.6));
+  return add(middle, scale(add(scale(up, -Math.cos(TIP * DEGREE)), scale(back, Math.sin(TIP * DEGREE))), 2.08));
+}
 
 export const ball: Track = {
   start: waiting(start),
-  opening: opening(),
-  later: [{ step: 18, start: waiting(again) }],
+  opening: heldAt(HOME, -25),
+  later: [{ step: 18, start: waiting(again), opening: heldAt(SECOND, 120) }],
   ring: "purple",
   sections: [
     start.sections[0]!, pegLane, firstWall, overTop, maze, wayOut,
@@ -336,4 +353,3 @@ export const ball: Track = {
     snake, thirdWall, ceiling, finish,
   ],
 };
-void rivets; void cross; void rotate; void floorOf; void onwards;

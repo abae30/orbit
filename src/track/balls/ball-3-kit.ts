@@ -61,7 +61,6 @@ export function curl(from: Station, radius: number, degrees: number, extra: Extr
     return { ...from, at: add(middle, rotate(turn, scale(up, -sign * radius))), heading: rotate(turn, ahead), up: rotate(turn, up), ...extra };
   });
 }
-export const onwards = (from: Station, by: number, extra: Extra = {}): Station => ({ ...from, at: add(from.at, scale(unit(from.heading), by)), ...extra });
 
 export const lane = (name: string, color: Section["color"], steps: number, stations: readonly Station[], rest: Partial<Section> = {}): Section => ({
   name, color, steps, stations: eased(stations), ...rest,
@@ -75,9 +74,6 @@ export function peg(foot: Vec3, up: Vec3, color: Moulding["color"], radius = 0.2
     shape: turnedSolid(foot, up, [[-0.1, 0], [-0.1, radius], [height - radius * 0.8, radius], [height - radius * 0.35, radius * 0.82], [height - radius * 0.08, radius * 0.45], [height, 0]], 18),
   };
 }
-
-/** The plane that a station's floor lies in, with its heading. */
-export const floorOf = ({ at, heading, up }: Station): Plane => ({ at, heading, up });
 
 /** A flat bar between two places, `wide` across and facing `up`. */
 export function bar(from: Three, to: Three, up: Three, color: Moulding["color"], wide = 0.7, thick = 0.3): Moulding {

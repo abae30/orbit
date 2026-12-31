@@ -1,5 +1,4 @@
 import { createBallPicker } from "./ball-picker";
-import { createHowToPlay } from "./how-to-play";
 import { connectInput, connectReset } from "./input";
 import { createHands } from "./input/hands";
 import { createLeveller } from "./input/leveller";
@@ -61,11 +60,14 @@ async function start() {
   view.canvas.style.visibility = "";
   document.body.append(resetIcon);
   let last = performance.now();
-  const how = createHowToPlay(handheld);
-  document.body.append(how.text);
+  // Says how to play, until play begins.
+  const how = document.createElement("div");
+  how.className = "how";
+  how.textContent = handheld ? "Tilt your phone or drag your finger" : "Drag your mouse";
+  document.body.append(how);
   if (handheld) document.body.append(createStartButton());
   // Without a button to start with, play begins with the first drag.
-  else view.canvas.addEventListener("pointerdown", how.begin, { once: true });
+  else view.canvas.addEventListener("pointerdown", () => how.remove(), { once: true });
   document.body.append(
     createBallPicker(BALLS.map(({ name }) => name), chosen),
     createSettingsPanel(settings, (name) => view.setSeeThrough(styleNamed(name))),
@@ -80,7 +82,7 @@ async function start() {
     button.textContent = "Tap to start";
     button.addEventListener("click", () => {
       button.remove();
-      how.begin();
+      how.remove();
       // Both need the tap itself, so neither may wait for the other.
       const following = followMotion(
         ({ x, y, z }) => simulation.pull({ x, y: y - 981, z }),

@@ -113,10 +113,8 @@ body:has(.settings.open) .start {
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-  transition: opacity 0.8s ease;
 }
 
-.how.gone,
 body:has(.settings.open) .how {
   opacity: 0;
 }

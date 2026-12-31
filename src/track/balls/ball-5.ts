@@ -1,4 +1,4 @@
-import { type Vec3, add, cross, length, scale, subtract, unit } from "../../simulation/vector";
+import { type Vec3, add, cross, dot, length, scale, subtract, unit } from "../../simulation/vector";
 import { type Section, type Station, type Track, type TrackColor, restingOn } from "../index";
 import { home } from "../moulded";
 import { type Flat, type Moulding, type Plane, arc, circle, plate, rivet, slot, tube } from "../mouldings";
@@ -74,7 +74,8 @@ function coil(bottom: Vec3, forwards: Vec3, drift: Vec3, radius: number, from: n
 const start = home({ color: "yellow", out: vec(0, -0.35, 1), down: vec(0, -1, 0), leaves: "left", level: 70 });
 
 const HIGH: Shape = { lips: [0.6, 0.6] };
-const RAIL: Shape = { width: 0.42, lips: [0.2, 0.2] };
+/** Narrower than the marble, which rides on its two lips, hardly higher than on a floor. */
+const RAIL: Shape = { width: 0.5, lips: [0.15, 0.15] };
 const FORTH = unit(vec(-0.5, 0, -1));
 const LEFT = vec(FORTH.z, 0, -FORTH.x);
 const LOOP = { bottom: vec(-1.75, 2.1, -2.35), radius: 2.3, drift: 2.4 };
@@ -124,14 +125,15 @@ const parts: Part[] = [
   },
   { name: "loop", color: "orange", steps: 6, shape: { lips: [0.5, 0.5] }, knots: coil(LOOP.bottom, FORTH, scale(LEFT, LOOP.drift), LOOP.radius, 0, 360, 12, eased) },
   {
-    name: "bank", color: "lime", steps: 3,
-    knots: [at(-5.0, 2.1, -3.7, vec(-0.35, 1, 0.1)), at(-6.4, 2.75, -3.7, vec(0.35, 1, 0.45)), at(-7.15, 3.6, -1.9, vec(0.6, 1, 0.2))],
+    name: "bank", color: "lime", steps: 3, shape: { lips: [0.4, 0.55] },
+    knots: [at(-4.25, 2.05, -2.5, vec(-0.1, 1, 0)), at(-4.75, 2.35, -3.6, vec(-0.1, 1, 0.05)), at(-5.75, 2.85, -4.05, vec(0, 1, 0.15)), at(-6.75, 3.45, -3.55, vec(0.1, 1, 0.1)), at(-7.1, 3.9, -2.4, vec(0.15, 1, 0))],
   },
   {
     name: "thin rail", color: "purple", steps: 7,
     knots: [
-      at(-7.2, 4.35, 0.2, vec(0.35, 1, 0), { width: 1.1, lips: [0.35, 0.35] }),
-      railed(199, 4.7, 6.95), railed(216, 4.45, 7.1), railed(231, 3.8, 7.4), railed(245, 2.9, 7.75), railed(259, 1.8, 8), railed(273, 0.8, 8), railed(286, 0.1, 7.9),
+      // Its lips sink before it narrows, or the marble would wedge between them.
+      at(-7.15, 4.3, 0, vec(0.08, 1, 0), { width: 1.1, lips: [0.3, 0.35] }), railed(191.5, 4.35, 7.1, { width: 0.85, lips: [0.17, 0.17] }),
+      railed(204, 4.3, 7.1, { width: 0.63, lips: [0.15, 0.15] }), railed(217, 4.1, 7.2), railed(231, 3.8, 7.4), railed(245, 2.9, 7.75), railed(259, 1.8, 8), railed(273, 0.8, 8), railed(286, 0.1, 7.9),
       railed(297, -0.2, 7.5, { width: 1.1, lips: [0.35, 0.35] }), at(4.3, -0.3, 5.4, UP, { width: 1.15, lips: [0.35, 0.35] }),
     ],
   },
@@ -232,6 +234,13 @@ const pin = (from: Vec3, color: TrackColor, wide = 0.7): Moulding => {
   const heading = Math.abs(out.y) > 0.9 ? vec(0, 0, 1) : UP;
   return plate({ at: scale(out, 9.97), heading, up: out }, color, box(wide, wide * 0.75), [], 9.97 - length(from));
 };
+/** The same from the outer edge of a lane that does not lie with its back to the shell. */
+const sidePin = (ring: Ring, color: TrackColor, wide = 0.7): Moulding => {
+  const side = Math.sign(dot(ring.right, ring.at));
+  const from = spot(ring, 0, side * (halfOf(ring) - 0.09), -0.13);
+  const out = unit(from);
+  return plate({ at: scale(out, 9.97), heading: ring.up, up: out }, color, box(wide, 0.3), [], 9.97 - length(from));
+};
 const beneath = (ring: Ring): Vec3 => spot(ring, 0, 0, -0.2);
 
 /** A flat deck that the start is let into, much cut away. */
@@ -279,8 +288,8 @@ const dressing: Record<string, Moulding[]> = {
     plate(web, "lime", box(WEB.wide, tall), [-1, 0, 1].map((i) => circle(0, (i * tall) / 3.1, 0.36)), 0.3),
     ...slices("loop", 1.15, 1.7, 1.2).map((ring) => plate({ at: spot(ring, 0, 0, -0.29 - 0.42), heading: ring.heading, up: scale(ring.up, -1) }, "orange", box(0.5, 0.5), [], 0.46)),
   ],
-  bank: [...joint("bank", "lime"), ...ribs("bank", "lime", 1.3), pin(beneath(partway("bank", 0.8)), "lime")],
-  "thin rail": [...joint("thin rail", "purple"), ...[0.42, 0.66].map((share) => pin(beneath(partway("thin rail", share)), "yellow", 0.6))],
+  bank: [...joint("bank", "lime"), ...ribs("bank", "lime", 1.3), sidePin(partway("bank", 0.8), "lime")],
+  "thin rail": [...joint("thin rail", "purple"), ...[0.42, 0.66].map((share) => sidePin(partway("thin rail", share), "yellow", 0.6))],
   "drop in": [...ribs("drop in", "yellow", 1.1)],
   corkscrew: [
     ...joint("corkscrew", "purple"),

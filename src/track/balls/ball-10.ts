@@ -197,14 +197,14 @@ const cakewalk: Section = {
   name: "cakewalk",
   color: "orange",
   steps: 3,
-  stations: track([from(wheel.exit), sway(206, 32, 22, 7.9), sway(209, 24, 3, 7.9), sway(213, 16, -14, 7.9), sway(217, 8, 10, 7.9), spot(220.5, 7.42, -0.1, 42, { heading: add(scale(out(222), -0.74), v(0, -0.67, 0)) })], { width: 1.7, lips: [0.85, 0.85] }),
+  stations: track([from(wheel.exit), sway(206, 32, 22, 7.9), sway(209, 23.5, 3, 7.9), sway(212, 15, -13, 7.9), sway(215, 6, 13, 7.9), sway(217.5, -2.5, -6, 7.85), spot(220.5, 7.29, -1.4, 34, { heading: add(scale(out(222), -0.83), v(0, -0.56, 0)) })], { width: 1.7, lips: [0.85, 0.85] }),
 };
-const second = home({ color: "purple", out: out(221, 4), down: v(0, -1, 0), leaves: "right", level: 75 });
+const second = home({ color: "purple", out: out(221, -6), down: v(0, -1, 0), leaves: "right", level: 75 });
 const secondHome: Section = { ...second.sections[0]!, name: "second home" };
 
 // ---- Over the humps to the teacup ----
 
-const HUMPS = { from: 251, to: 286, count: 2 };
+const HUMPS = { from: 248, to: 281, count: 2 };
 const humps: Section = {
   name: "humps",
   color: "lime",
@@ -212,9 +212,9 @@ const humps: Section = {
   stations: track(
     [from(second.end), ...row(HUMPS.count * 6, (t) => {
       const swell = 0.17 * (1 - Math.cos(t * HUMPS.count * 2 * Math.PI));
-      const lean = 30;
+      const lean = mix(12, 32, t);
       const around = mix(HUMPS.from, HUMPS.to, t);
-      const flat = spot(around, mix(6.05, 5.75, t), mix(-3.05, -5.25, t), lean);
+      const flat = spot(around, mix(5.5, 5.75, t), mix(-3.9, -5.4, t), lean);
       return { ...flat, at: add(flat.at, scale(flat.up!, swell)) };
     })],
     { width: 1.5, lips: [0.6, 0.6] },
@@ -268,7 +268,7 @@ const about = (...args: Parameters<typeof spot>): Place => {
   const place = spot(...args);
   return { ...place, at: add(place.at, HUB) };
 };
-const SLIDE = { around: 480, turns: 2.3, top: 4.1, bottom: -0.8, narrow: 1.95, broad: 2.75 };
+const SLIDE = { around: 480, turns: 2, top: 4.1, bottom: -0.8, narrow: 1.95, broad: 2.75 };
 const over: Section = {
   name: "over the top",
   color: "yellow",

@@ -81,7 +81,7 @@ function createPicture(uniforms: SeeThroughUniforms & Record<string, { value: un
         float ball = ${STRENGTH.toFixed(3)} + 0.16 * dark;
         float cover = mix(glow, ball, inside);
         vec3 color = mix(lit * glow, steel * ball, inside);
-        // The rounded lips of the plastic pass in front almost untouched, as they are thickest there.
+        // The rounded lips of the plastic show it less, so that they plainly pass in front.
         float lips = mix(0.6, 1.0, smoothstep(0.55, 0.95, abs(vStrip.z)));
         gl_FragColor = vec4(color, cover) * over * lips;
       }

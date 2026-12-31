@@ -113,7 +113,7 @@ function ring(middle: Vec3, axis: Vec3, first: Vec3, radius: number, width: numb
   });
 }
 
-export const BIG_WHEEL = { radius: 1.95, wide: 1.5, play: 0.13, spokes: 6, thickness: 0.22 };
+export const BIG_WHEEL = { radius: 1.95, wide: 1.5, play: 0.21, spokes: 6, thickness: 0.22 };
 
 export interface BigWheelPlace {
   /** On the axle, level with the ends of the two lanes. */
@@ -181,7 +181,7 @@ export function bigWheel({ at, axis, low, apart, colors }: BigWheelPlace) {
         const towards = spokeAt(i);
         const half = wide / 2 - 0.03;
         // Drawn from the rim. Its edge by the doorways is sharp, so that it never stops a marble that meets it end-on.
-        return plate({ at: add(middle, scale(towards, radius + 0.06)), heading: along, up: towards }, colors.spokes, [[0.015, -half], [0.075, 0.35 - half], [0.075, half], [-0.075, half], [-0.075, 0.35 - half], [-0.015, -half]], [], radius - 0.14);
+        return plate({ at: add(middle, scale(towards, radius + 0.06)), heading: along, up: towards }, colors.spokes, [[0.015, 0.42 - half], [0.075, 0.75 - half], [0.075, half], [-0.075, half], [-0.075, 0.75 - half], [-0.015, 0.42 - half]], [], radius - 0.14);
       }),
       // Its far side: a rim and a hub with gaps between that no marble passes.
       plate(
@@ -209,7 +209,7 @@ export function bigWheel({ at, axis, low, apart, colors }: BigWheelPlace) {
   };
 }
 
-export const BARREL = { radius: 1.12, long: 3.3, play: 0.13, thickness: 0.2 };
+export const BARREL = { radius: 1.12, long: 3.3, play: 0.21, thickness: 0.2 };
 
 export interface BarrelPlace {
   /** Where the marble rolls in, on the floor. */
@@ -258,7 +258,7 @@ export function coconuts(lane: Station, asides: readonly number[], colors: { fra
   const half = lane.width / 2 + 0.16;
   const { radius, hangs, floor } = COCONUT;
   const axle = floor + radius + hangs;
-  const high = axle + 0.42;
+  const high = axle + 0.6;
   const post = 0.2;
   return {
     /** Stands across the lane, on its lips. */
@@ -281,7 +281,7 @@ export function coconuts(lane: Station, asides: readonly number[], colors: { fra
         steps: 0,
         bare: true,
         stations: [0.02, hangs - radius * 0.8].map((far) => ({ at: add(hinge, add(scale(above, -far), scale(ahead, 0.06))), heading: scale(above, -1), up: ahead, width: 0.16, rim: 0, thickness: 0.12 })),
-        hinge: { at: hinge, axis: right, limits: [-70 * DEGREE, 70 * DEGREE], drag: 3 },
+        hinge: { at: hinge, axis: right, limits: [-18 * DEGREE, 70 * DEGREE], drag: 3 },
         mouldings: [
           {
             color: colors.coconut,

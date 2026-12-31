@@ -2,7 +2,7 @@ import { SHELL_RADIUS } from "../../dimensions";
 import { type Vec3, add, conjugate, cross, dot, fromUpTo, length, scale, subtract, unit } from "../../simulation/vector";
 import { type Section, type Station, type Track, type TrackColor, restingOn } from "../index";
 import { home, moulded } from "../moulded";
-import { type Moulding, type Plane, fence, plate, rivet, tube } from "../mouldings";
+import { type Moulding, type Plane, arc, fence, plate, rivet, tube } from "../mouldings";
 import { seesaw } from "../mainstays";
 import { swingingCarrier } from "../moving-obstacles";
 import { turnedSolid } from "../shapes";
@@ -312,16 +312,25 @@ slide.mouldings = tower;
 
 // ---- The whirl and the cups to the finish ----
 
-const WHIRL = { hole: 0.8, radius: 2.7, depth: 1.2, y: -2.6 };
+const WHIRL = { hole: 0.8, radius: 2.7, depth: 1.25, y: -3.05 };
 const whirl: Section = {
   name: "whirl",
   color: "purple",
   steps: 1,
   stations: [{ at: add(HUB, v(0, WHIRL.y, 0)), heading: v(0, 0, 1), up: UP, width: 1.5, rim: 0 }],
   form: { kind: "bowl", ...WHIRL, turns: "left", length: 14 },
+  // A wall for a marble that comes off the slide at a run. It leaves room for the end of that.
+  mouldings: [
+    fence(
+      { at: add(HUB, v(0, WHIRL.y + WHIRL.depth - 0.12, 0)), heading: v(0, 0, -1), up: UP },
+      "yellow",
+      arc(0, 0, WHIRL.radius + 0.06, SLIDE.around + 360 * SLIDE.turns + 66 - 90, SLIDE.around + 360 * SLIDE.turns + 66 + 252 - 90),
+      1.1,
+    ),
+  ],
 };
 const CUP = { radius: 1.2, wall: 0.6, apart: 2.65 };
-const cupsAt = [add(HUB, v(0, -4.1, 0)), sum(HUB, scale(out(72), CUP.apart), v(0, -5.4, 0))];
+const cupsAt = [add(HUB, v(0, -4.35, 0)), sum(HUB, scale(out(72), CUP.apart), v(0, -5.55, 0))];
 const cups = cupsAt.map((at, i): Section => {
   const color = (["lime", "orange"] as const)[i]!;
   return {
@@ -342,9 +351,9 @@ const under: Section = {
   steps: 1,
   stations: track(
     [
-      { at: v(2.6, -6.5, 0.5), heading: v(0, -0.07, -1), width: 1.8 },
-      { at: v(2.6, -6.6, -0.6), heading: v(0, -0.07, -1) },
-      { at: v(2.29, -6.7, -1.37), heading: v(-1, -0.07, -1) },
+      { at: v(2.6, -6.6, 0.5), heading: v(0, -0.07, -1), width: 1.8 },
+      { at: v(2.6, -6.67, -0.6), heading: v(0, -0.07, -1) },
+      { at: v(2.29, -6.73, -1.37), heading: v(-1, -0.07, -1) },
       { at: v(1.52, -6.76, -1.69), heading: v(-0.99, -0.05, 0), width: 1.7, lips: [0.5, 0.5] },
     ],
     { width: 1.5, lips: [0.6, 0.6] },

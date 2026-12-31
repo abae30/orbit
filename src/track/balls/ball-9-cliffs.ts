@@ -84,6 +84,33 @@ export function turned(from: Station, radius: number, degrees: number, extra: Ex
     return { ...from, at: subtract(add(from.at, inwards), rotate(turn, inwards)), heading: rotate(turn, ahead), up, ...extra };
   });
 }
+/** A floor that rolls over sideways into a wall, or back, under a marble that goes smoothly on. */
+export function bank(from: Station, to: Station, count = 7): Station[] {
+  const [a, b] = [unit(from.up), unit(to.up)];
+  const [start, end] = [add(from.at, scale(a, 0.5)), add(to.at, scale(b, 0.5))];
+  const far = length(subtract(end, start));
+  const [out, onto] = [scale(unit(from.heading), far), scale(unit(to.heading), far)];
+  const angle = Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
+  const spot = (t: number): { at: Vec3; up: Vec3 } => {
+    const [t2, t3] = [t * t, t * t * t];
+    const centre = add(add(scale(start, 2 * t3 - 3 * t2 + 1), scale(out, t3 - 2 * t2 + t)), add(scale(end, 3 * t2 - 2 * t3), scale(onto, t3 - t2)));
+    const way = unit(add(add(scale(start, 6 * t2 - 6 * t), scale(out, 3 * t2 - 4 * t + 1)), add(scale(end, 6 * t - 6 * t2), scale(onto, 3 * t2 - 2 * t))));
+    const eased = 3 * t2 - 2 * t3;
+    const towards = add(scale(a, Math.sin((1 - eased) * angle)), scale(b, Math.sin(eased * angle)));
+    const up = unit(subtract(towards, scale(way, dot(towards, way))));
+    return { at: subtract(centre, scale(up, 0.5)), up };
+  };
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const t = i / count;
+    const mix = (x: number, y: number) => x + (y - x) * t;
+    // The floor itself swings around below the marble, so it heads its own way.
+    const heading = unit(subtract(spot(Math.min(1, t + 0.01)).at, spot(Math.max(0, t - 0.01)).at));
+    return {
+      ...to, ...spot(t), heading, width: mix(from.width, to.width), rim: 0,
+      lips: [mix(from.lips?.[0] ?? 0.6, to.lips?.[0] ?? 0.6), mix(from.lips?.[1] ?? 0.6, to.lips?.[1] ?? 0.6)],
+    };
+  });
+}
 /** A wall across the end of a lane, `on` centimetres on from a station. */
 export function stop(on: Station, onwards: number, height: number, color: Moulding["color"], thickness = 0.18): Moulding {
   const half = on.width / 2 + 0.14;

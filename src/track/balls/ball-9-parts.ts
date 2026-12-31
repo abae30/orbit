@@ -59,9 +59,9 @@ export function swayBridge(from: Station, long: number, colors: { bridge: TrackC
 
 export const BARRIER = { long: 3.3, at: 1.75, width: 1.7, axle: 1.1, opens: 78 };
 /**
- * A barrier as at a railway crossing, but one that lifts by itself when the lane is tipped to
- * its left: a weight outside the left lip outweighs it then. The marble cannot push it open. It
- * has to lie along the high left lip and roll by beneath.
+ * A barrier as at a railway crossing, but one that swings up by itself when the lane is tipped to
+ * its right: a weight outside the left lip helps it. The marble cannot push it open. It has to
+ * lie along the high right lip and roll by beneath.
  */
 export function barrier(from: Station, colors: { lane: TrackColor; bar: TrackColor }): { sections: Section[]; end: Station } {
   const { long, at: on, width, axle, opens } = BARRIER;
@@ -74,7 +74,7 @@ export function barrier(from: Station, colors: { lane: TrackColor; bar: TrackCol
   const end = lane(long, { width: 1.6, lips: [0.7, 0.7] });
   const cheek: Flat[] = [[-0.28, -axle - 0.2], [0.02, -axle - 0.2], [0.02, -0.3], [0.16, -0.1], [0.16, 0.12], [0.04, 0.24], [-0.16, 0.24], [-0.28, 0.12]];
   const beam: Flat[] = [[0, 0.14], [-0.12, 0], [0, -0.14], [0.24, -0.5], [0.34, -0.86], [width - 0.08, -0.86], [width, -0.78], [width, -0.4], [width - 0.1, -0.3], [0.6, -0.12], [0.2, 0.14]];
-  const weight: Flat[] = [[0, 0.12], [-0.4, 0.12], [-1.1, -0.25], [-1.1, -0.85], [-0.42, -0.85], [-0.42, -0.4], [0, -0.12]];
+  const weight: Flat[] = [[0, 0.12], [-0.4, 0.12], [-0.9, -0.2], [-0.9, -0.8], [-0.42, -0.8], [-0.42, -0.4], [0, -0.12]];
   return {
     end,
     sections: [
@@ -87,7 +87,7 @@ export function barrier(from: Station, colors: { lane: TrackColor; bar: TrackCol
         // Its own sleeve, along the axle.
         stations: [-0.22, 0.22].map((off) => ({ at: add(hinge, scale(ahead, off)), heading: ahead, up, width: 0.2, rim: 0, thickness: 0.1 })),
         hinge: { at: hinge, axis: ahead, limits: [-opens * DEGREE, 0], drag: 4, axle: { from: 0, to: 0.62, light: true } },
-        mouldings: [plate(across(on, 0.2), colors.bar, beam, [], 0.2), plate(across(on, 0.44), colors.bar, weight, [], 0.44)],
+        mouldings: [plate(across(on, 0.2), colors.bar, beam, [], 0.2), plate(across(on, 0.32), colors.bar, weight, [], 0.32)],
       },
     ],
   };

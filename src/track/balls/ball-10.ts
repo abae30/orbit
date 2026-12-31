@@ -158,7 +158,7 @@ const shy: Section = {
   mouldings: [...shyOne.frame, shyOne.bar, ...shyTwo.frame, shyTwo.bar, pegged(shyLane[2]!, "orange", 1)],
 };
 
-const LOOP = { around: 158, up: 11, radius: 1.7, shift: 2.25 };
+const LOOP = { around: 158, up: 11, radius: 1.67, shift: 2.25 };
 const loopAt = on(LOOP.around, LOOP.up);
 const looped = (degrees: number): Place => {
   const [sin, cos] = [Math.sin(degrees * DEGREE), Math.cos(degrees * DEGREE)];
@@ -201,7 +201,7 @@ const cakewalk: Section = {
   name: "cakewalk",
   color: "orange",
   steps: 3,
-  stations: track([from(later(wheel.exit, 0.1)), sway(207, 32, 22, 7.9), sway(211.5, 23.5, 3, 7.9), sway(214.5, 15, -13, 7.9), sway(216.5, 6, 13, 7.9), sway(217.5, -2.5, -6, 7.85), spot(220.5, 7.29, -1.4, 34, { heading: add(scale(out(222), -0.83), v(0, -0.56, 0)) })], { width: 1.7, lips: [0.85, 0.85] }),
+  stations: track([from(later(wheel.exit, 0.15)), sway(207, 32, 22, 7.9), sway(211.5, 23.5, 3, 7.9), sway(214.5, 15, -13, 7.9), sway(216.5, 6, 13, 7.9), sway(217.5, -2.5, -6, 7.85), spot(220.5, 7.29, -1.4, 34, { heading: add(scale(out(222), -0.83), v(0, -0.56, 0)) })], { width: 1.7, lips: [0.85, 0.85] }),
 };
 const second = home({ color: "purple", out: out(221, -6), down: v(0, -1, 0), leaves: "right", level: 75 });
 const secondHome: Section = { ...second.sections[0]!, name: "second home" };
@@ -253,7 +253,7 @@ const swing = moulded(swingingCarrier(last(swingFrom), { colors: { track: "orang
 
 // The landing stage begins a little later, clear of the higher lips of what swings past it.
 const landing = last(swing.sections);
-landing.stations = [later(landing.stations[0]!, 0.08), ...landing.stations.slice(1)];
+landing.stations = [later(landing.stations[0]!, 0.05), ...landing.stations.slice(1)];
 
 const swungTo = (Math.asin(unit(swing.end.at).y) * 180) / Math.PI;
 const ROPE = { around: 317, from: swungTo + 1, to: 53 };
@@ -276,7 +276,7 @@ const about = (...args: Parameters<typeof spot>): Place => {
   const place = spot(...args);
   return { ...place, at: add(place.at, HUB) };
 };
-const SLIDE = { around: 480, turns: 2, top: 3.95, bottom: -0.8, narrow: 1.95, broad: 2.75 };
+const SLIDE = { around: 480, turns: 2, top: 3.95, bottom: -0.8, narrow: 1.95, broad: 2.68 };
 const over: Section = {
   name: "over the top",
   color: "yellow",
@@ -379,19 +379,19 @@ const low = (left: number, y: number, z: number, leans: number, heading: Vec3, r
   heading,
   ...rest,
 });
-const lastStations = track([from(later(board.end, 0.16)), low(1.3, -7.24, lowEnd.z + 0.48, 14, v(-1, 0.1, 1)), low(1.7, -6.9, lowEnd.z + 1.6, 25, v(0.05, 0.08, 1))], { width: 1.7, lips: [0.6, 0.7] });
+const lastStations = track([from(later(board.end, 0.16)), low(1.3, -7.24, lowEnd.z + 0.48, 14, v(-1, 0.1, 1)), low(1.7, -7.08, lowEnd.z + 1.6, 25, v(0.05, 0.03, 1))], { width: 1.7, lips: [0.6, 0.7] });
 const lastLane: Section = { name: "last lane", color: "lime", steps: 1, stations: lastStations };
 const finish: Section = {
   name: "finish cup",
   color: "yellow",
   steps: 1,
   finish: true,
-  stations: track([from(last(lastStations)), low(1.7, -6.84, lowEnd.z + 2.3, 26, v(0.05, 0.05, 1), { width: 1.8 }), low(1.62, -6.82, lowEnd.z + 2.9, 26, v(0.16, 0.02, 1), { width: 1.8 })], { width: 1.9, lips: [0.8, 0.8] }),
+  stations: track([from(last(lastStations)), low(1.7, -7.08, lowEnd.z + 2.3, 26, v(0.05, 0.01, 1), { width: 1.8 }), low(1.62, -7.05, lowEnd.z + 3, 26, v(0.16, 0.02, 1), { width: 1.8 })], { width: 1.9, lips: [0.75, 0.75] }),
 };
 {
   // Closed at its far end.
   const { place, ahead, above } = frame(last(finish.stations));
-  finish.mouldings = [plate({ at: place(0.12, 0), heading: above, up: ahead }, "yellow", [[-1.05, -0.3], [1.05, -0.3], [1.05, 0.95], [0.8, 1.2], [-0.8, 1.2], [-1.05, 0.95]], [], 0.24)];
+  finish.mouldings = [plate({ at: place(0.12, 0), heading: above, up: ahead }, "yellow", [[-1.05, -0.3], [1.05, -0.3], [1.05, 0.75], [0.85, 0.95], [-0.85, 0.95], [-1.05, 0.75]], [], 0.24)];
 }
 
 // ---- Keels, pegs and rosettes behind it all ----
@@ -401,13 +401,13 @@ const more = (section: Section, ...mouldings: Moulding[]) => {
 };
 /** A tall foot from beneath something out to the shell. */
 const foot = (from: Vec3, color: TrackColor, facing: Vec3, wide = 0.8) => peg(from, color, facing, wide, 0.4);
-for (const section of [slalom, onTop, ...terraces, shy, loop, boarding, cakewalk, humps, rising, over, under, lastLane, finish]) more(section, ...ribbed(section.stations, section.color!));
-more(slalom, ...ribbed(start.sections[0]!.stations, "yellow"));
-more(cakewalk, ...ribbed(second.sections[0]!.stations, "purple"), pegged(cakewalk.stations[2]!, "orange"));
-more(humps, pegged(humps.stations[5]!, "lime"));
+for (const section of [slalom, onTop, ...terraces, shy, loop, boarding, cakewalk, rising, over, under]) more(section, ...ribbed(section.stations, section.color!));
+more(slalom, ...ribbed(start.sections[0]!.stations, "yellow", { from: 1.6 }));
+more(cakewalk, ...ribbed(second.sections[0]!.stations, "purple", { from: 1.6 }), pegged(cakewalk.stations[2]!, "orange"));
+more(humps, ...ribbed(humps.stations, "lime", { to: 4.2 }), pegged(humps.stations[5]!, "lime"));
 more(boarding, pegged(boarding.stations[1]!, "yellow"));
 more(over, pegged(over.stations[1]!, "yellow", 1));
-more(lastLane, pegged(last(lastLane.stations), "lime"));
+more(lastLane, ...ribbed(lastLane.stations, "lime", { to: 1.1 }), pegged(last(lastLane.stations), "lime"));
 more(under, pegged(under.stations[1]!, "lime"), foot(v(-1.44, -7.9, -1.74), "purple", v(1, 0, 0), 0.9));
 more(pinball, ...rosette({ at: add(onTable(0, 0), scale(tableOut, 0.28)), heading: tableDown, up: tableOut }, "orange", [0.7, 1.7], 8));
 more(teacup, ...rosette({ at: teacupFrame.place(0, -0.2), heading: teacupFrame.ahead, up: scale(teacupFrame.above, -1) }, "purple", [0.6, 1.5], 6));

@@ -148,7 +148,7 @@ export function bigWheel({ at, axis, low, apart, colors }: BigWheelPlace) {
   });
   const far = play + wide;
   // The board with the doorways is drawn from the wheel's side, with `down` to the right.
-  const board: Plane = { at: add(at, scale(along, 0.02)), heading: way(90), up: along };
+  const board: Plane = { at: add(at, scale(along, -0.01)), heading: way(90), up: along };
   const size = radius + 0.42;
   /** How far around from the middle of a doorway its side is, at some distance from the axle: a little wider than the lane. */
   const side = (r: number) => Math.asin(Math.min(1, 0.86 / r)) / DEGREE;

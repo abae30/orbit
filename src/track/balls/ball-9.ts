@@ -115,7 +115,7 @@ const wide = { width: WALK.width, lips: [0.6, 0.6] as const };
 const BAFFLES = [1.3, -0.1, -1.5];
 const chicane: Section = lane("chicane", "yellow", 3, [outside(WALK.from, WALK.v, WALK.off, -1, 0, wide), outside(-1.7, WALK.v - 0.08, WALK.off, -1, 0, wide), outside(-2.7, WALK.v - 0.12, 1.15, -1, 0, { lips: [0.8, 0.8] })]);
 chicane.mouldings = [
-  stop({ ...chicane.stations[0]!, heading: scale(chicane.stations[0]!.heading, -1) }, 0, 2, "yellow"),
+  stop({ ...chicane.stations[0]!, heading: scale(chicane.stations[0]!.heading, -1) }, 0, 2.9, "yellow"),
   // Walls across it from either side, for the marble to wind between.
   ...BAFFLES.map((u, i) => {
     const side = i % 2 ? -1 : 1;
@@ -175,7 +175,7 @@ const topCorner = corner("top", BACK, -1, { grade: CLIMB, u: 1.5, v: 5.35, way: 
   at([BRIDGE.x, BRIDGE.from, BRIDGE.height + 0.05], [0, -1, 0.1], [0, 0, 1], LIPS(0.6)),
 ]);
 const sway = swayBridge(at([BRIDGE.x, BRIDGE.from, BRIDGE.height], [0, -1, BRIDGE.climb], [0, BRIDGE.climb, 1]), BRIDGE.from - BRIDGE.to, { bridge: "purple", posts: "lime" });
-const RAIL = { width: 0.42, ...LIPS(0.2) };
+const RAIL = { width: 0.55, ...LIPS(0.32) };
 const thinRail: Section = lane("thin rail", "orange", 4, [
   at([BRIDGE.x, BRIDGE.to, BRIDGE.height + 0.06], [0, -1, 0], [0, 0, 1], LIPS(0.6)),
   at([1.75, -2.8, 6.3], [0.3, -1, -0.05], [0, 0, 1], LIPS(0.5)),
@@ -183,9 +183,24 @@ const thinRail: Section = lane("thin rail", "orange", 4, [
   at([4.3, -4.4, 5.75], [1, 0.2, -0.28], [0, 0, 1], RAIL),
   at([5.75, -3.3, 5.15], [0.5, 0.85, -0.36], [0, 0, 1], RAIL),
   at([6.6, -1.7, 4.45], [0.25, 1, -0.4], [0, 0, 1], RAIL),
-  at([7.0, 0, 3.7], [0.05, 1, -0.4], [0, 0, 1], LIPS(0.6)),
-  at([7.0, 1.9, 3.0], [-0.1, 1, -0.32], [0, 0, 1], LIPS(0.8)),
+  // Its lips stay low until it is wide enough, or the marble would wedge between them.
+  at([6.87, -0.7, 4.03], [0.18, 1, -0.4], [0, 0, 1], { width: 1.3, ...LIPS(0.2) }),
+  at([7.0, 0.5, 3.55], [0.02, 1, -0.33], [0, 0, 1], LIPS(0.6)),
+  at([6.9, 2.4, 3.1], [-0.05, 1, -0.1], [0, 0, 1], LIPS(0.8)),
 ]);
+/** At its end a shaft with windows, down to the second home. */
+const SHAFT = { half: 0.86, long: 1.6, deep: 4.3 };
+thinRail.mouldings = (() => {
+  const end = last(thinRail);
+  const ahead = unit({ ...end.heading, y: 0 });
+  const right = unit(cross(ahead, UP));
+  const level = { ...end, heading: ahead, up: UP };
+  const window = (middle: number, low: number, high: number): Flat[] => strip([[middle, low], [middle, high]], 0.7);
+  const { half, long, deep } = SHAFT;
+  const side = (x: number) => plate({ at: by(level, 0, x + 0.09, 0), heading: UP, up: right }, "orange", [[0.1, 0.75], [-long - 0.09, 0.75], [-long - 0.09, -deep], [0.14, -deep], [0.14, -0.25], [0.1, -0.25]], [window(-long / 2, -deep + 0.8, -2.5), window(-long / 2, -1.6, -0.3)], 0.18);
+  const across = (on: number, high: number) => plate({ at: by(level, on, 0, 0), heading: UP, up: ahead }, "orange", [[-half - 0.08, -deep], [half + 0.08, -deep], [half + 0.08, high], [-half - 0.08, high]], [window(0, -deep + 0.8, -2.5), window(0, -1.6, -0.6)], 0.18);
+  return [side(-half), side(half), across(long, 0.95), across(0.02, -0.22)];
+})();
 
 // ---- The outside of the right cliff: past the barrier, up between the pegs and through the keyhole.
 
@@ -289,7 +304,7 @@ const finish: Section = lane("finish", "purple", 1, [cupFrom, { ...cupFrom, at: 
 const hood = plate({ at: by(cupFrom, 0.75, 0, 1.45), heading: cupFrom.heading, up: cupFrom.up }, "purple", box(-1.06, 1.06, 0, 2), [slot(-0.45, 0.45, 1.55), slot(0.45, 0.45, 1.55)], 0.2);
 const hoodSides = [-1, 1].map((side) => plate({ at: by(cupFrom, 0.75, side * 0.97 + 0.09, 0), heading: cupFrom.up, up: unit(cross(cupFrom.heading, cupFrom.up)) }, "purple", [[-2, 0.2], [0, 0.2], [0, 1.4], [-2, 1.4]], [], 0.18));
 /** Straps over the lane to it, for the same reason. */
-const straps = offBack.map((it) => plate({ at: by(it, -0.25, 0, 0), heading: it.up, up: it.heading }, "purple", [[-1.02, 0.1], [-0.84, 0.1], [-0.84, 1.2], [-0.6, 1.4], [0.6, 1.4], [0.84, 1.2], [0.84, 0.1], [1.02, 0.1], [1.02, 1.3], [0.7, 1.6], [-0.7, 1.6], [-1.02, 1.3]], [], 0.5));
+const straps = offBack.map((it) => plate({ at: by(it, 0.05, 0, 0), heading: it.up, up: it.heading }, "purple", [[-1.02, 0.1], [-0.84, 0.1], [-0.84, 1.2], [-0.6, 1.4], [0.6, 1.4], [0.84, 1.2], [0.84, 0.1], [1.02, 0.1], [1.02, 1.3], [0.7, 1.6], [-0.7, 1.6], [-1.02, 1.3]], [], 0.22));
 finish.mouldings = [...straps, stop(last(finish), 0, 1.4, "purple"), hood, ...hoodSides];
 const offCliff: Section = lane("off the yellow cliff", "lime", 2, [mill.exit, drop, ...offBack]);
 
@@ -298,7 +313,7 @@ const offCliff: Section = lane("off the yellow cliff", "lime", 2, [mill.exit, dr
 const pitHoles = HOLES.map(([on, side]) => circle(...onPits(on, side * 0.95), 0.72));
 const slots = (it: readonly (readonly [u: number, v: number, du: number, dv: number])[], wide = 0.6): Flat[][] => it.map(([u, v, du, dv]) => strip([[u, v], [u + du, v + dv]], wide));
 const cliffs: Moulding[] = [
-  slab(LEFT, "orange", broken([[-7.6, -3.6], [-5.6, -6], [-3, -7.4], [-0.8, -8], [-0.5, -5.9], [2.4, -5.6], [2.2, -3.9], [3.9, -3.75], [3.9, -1], [2.8, 0.2], [4.6, 1.2], [5.2, 3], [4.6, 4.6], [2.9, 4.8], [2.6, 6.5], [1.1, 6.7], [0.7, 5], [-0.4, 4.4], [-2.4, 3.9], [-4.6, 3.6], [-6, 5], [-5.9, 1.6], [-7.2, -0.6]]), [
+  slab(LEFT, "orange", broken([[-7.6, -3.6], [-5.6, -6], [-3, -7.4], [-0.8, -8], [-0.5, -5.9], [2.4, -5.6], [2.2, -3.9], [3.9, -3.75], [3.9, -0.3], [2.8, 0.2], [4.6, 1.2], [5.2, 3], [4.6, 4.6], [2.9, 4.8], [2.6, 6.5], [1.1, 6.7], [0.7, 5], [-0.4, 4.4], [-2.4, 3.9], [-4.6, 3.6], [-6, 5], [-5.9, 1.6], [-7.2, -0.6]]), [
     ...slots([[-2.6, -5.4, 1.5, -0.3], [-2.4, 0.9, 2.6, 0.3], [-2.2, -0.9, 3, 0.35], [-3.2, -2.4, 1.6, 0.2], [0.2, -2.3, 1, 0.2]]),
   ]),
   slab(RIGHT, "lime", broken([[-5.2, -6], [-3, -5.6], [-1, -8], [2.2, -7.2], [2.6, -3.4], [3.2, 0], [2.6, 3], [2.4, 4.4], [1.2, 5.2], [-1, 5.5], [-2.6, 5.2], [-3, 6.4], [-4.6, 5.3], [-6.4, 3.6], [-6.9, 0], [-6.6, -2.6]]), [

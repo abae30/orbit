@@ -78,11 +78,11 @@ const toSeesaw: Section = {
   stations: lane(
     [
       from(start.end),
-      onBottom(3.3, -4.85, 3.35, { heading: v(0.9, 0, -0.45) }),
-      onBottom(5.1, -4.95, 1.5, { heading: v(0.15, 0, -1), lips: [0.6, 0.6] }),
+      onBottom(3.6, -4.85, 3.4, { heading: v(0.9, 0, -0.45) }),
+      onBottom(5.3, -4.95, 1.7, { heading: v(0.15, 0, -1), lips: [0.6, 0.6] }),
       onBottom(5.2, -5, -0.3, { heading: v(0, 0, -1), lips: [0.6, 0.6] }),
-      onBottom(5.1, -5, -2, { heading: v(-0.1, 0, -1), lips: [0.6, 0.6] }),
-      onBottom(4.3, -5, -4, { heading: v(-0.75, 0, -0.65) }),
+      onBottom(5.15, -5, -2.2, { heading: v(-0.1, 0, -1), lips: [0.6, 0.6] }),
+      onBottom(4.4, -5, -4.1, { heading: v(-0.75, 0, -0.65) }),
       onBottom(2.75, -5, -4.9, { heading: v(-1, 0, 0), width: 1.7, lips: [0.5, 0.5] }),
     ],
     usual,
@@ -209,9 +209,9 @@ const dialRing: Section = {
         onDial(degrees + TOOTH * 0.88, DIAL.ring, DIAL.y - 0.01),
       ]),
       onDial(360, DIAL.ring, DIAL.y + 0.03),
-      onTop(3.05, 7.55, 1.9, { heading: v(0.3, -0.3, 1), lips: [0.5, 0.6] }),
-      onTop(3.2, 7.05, 3.2, { heading: v(-0.25, -0.33, 1), lips: [0.5, 0.7], width: 1.4 }),
-      onTop(2.5, 6.6, 4.3, { heading: v(-0.9, -0.15, 0.5), lips: [0.5, 0.7] }),
+      onTop(3.5, 7.5, 1.5, { heading: v(0.45, -0.3, 1), lips: [0.5, 0.6] }),
+      onTop(4.1, 7.0, 2.9, { heading: v(-0.1, -0.33, 1), lips: [0.5, 0.7], width: 1.4 }),
+      onTop(3.3, 6.6, 4.35, { heading: v(-0.9, -0.12, 0.45), lips: [0.5, 0.7] }),
     ],
     { width: DIAL.width, lips: [0.5, 0.45] },
   ),
@@ -323,10 +323,10 @@ const beam: Section = {
   name: "beam",
   color: "purple",
   steps: 2,
-  stations: lane([from(last(hump.stations)), onRight(FAR, 3.5, 1, { width: 1.1, lips: [0, 0] }), onRight(FAR, 1.6, 2.05, { width: 1.1, lips: [0, 0] }), onRight(FAR, 0.75, 2.6, { heading: v(0, -0.7, 0.75), lips: [0.45, 0.6] })], usual),
+  stations: lane([from(last(hump.stations)), onRight(FAR, 3.55, 1, { width: 1.2, lips: [0.4, 0.4] }), onRight(FAR, 2.8, 1.42, { width: 1.1, lips: [0, 0] }), onRight(FAR, 0.9, 2.2, { width: 1.1, lips: [0, 0] }), onRight(FAR, 0, 2.6, { heading: v(0, -0.85, 0.4), lips: [0.5, 0.6] })], usual),
 };
-const frontBend = bend(v(FAR, 0.75, 4.2), v(0, 0.35, 1), v(-1, 0, 0), 2);
-const corner: Section = { name: "front corner", color: "lime", steps: 2, stations: lane([from(last(beam.stations)), ...frontBend, onFront(3.6, 1.55, 6.3, { heading: v(-1, 0.05, 0) })], usual) };
+const frontBend = bend(v(FAR, 0.45, 4.45), v(0, 0.4, 1), v(-1, 0, 0), 1.85);
+const corner: Section = { name: "front corner", color: "lime", steps: 2, stations: lane([from(last(beam.stations)), onRight(FAR, -0.75, 3.3, { heading: v(0, 0, 1), lips: [0.5, 0.7] }), ...frontBend, onFront(3.6, 1.55, 6.3, { heading: v(-1, 0.05, 0) })], usual) };
 
 // ---- Down the stairs in front ----
 

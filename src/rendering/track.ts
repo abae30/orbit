@@ -71,10 +71,11 @@ export function createTrackModel(track: Track, firstStyle: SeeThroughStyle = STY
     discard();
     const plastics = createPlastic(surroundings, finishes, style);
     const { uniforms } = plastics;
-    const extra = style.materials({ clear: plastics.clear, uniforms });
-    const layers = meshes.map((mesh): Layers => {
+    const dressing = style.dress?.({ meshes, pieces: built.pieces }, { clear: plastics.clear, uniforms });
+    const extra = dressing ? [] : style.materials({ clear: plastics.clear, uniforms });
+    const layers = meshes.map((mesh, i): Layers => {
       mesh.material = plastics.whole;
-      const again = extra.map((material, i) => {
+      const again: Object3D[] = dressing ? [dressing.layers[i]!] : extra.map((material, i) => {
         const layer = new Mesh(mesh.geometry, material);
         // After everything solid, the marble included.
         layer.renderOrder = 10 + i;
@@ -84,6 +85,7 @@ export function createTrackModel(track: Track, firstStyle: SeeThroughStyle = STY
         return layer;
       });
       mesh.clear();
+      for (const layer of again) layer.visible = false;
       if (again.length > 0) mesh.add(...again);
       return {
         solid: mesh,
@@ -95,10 +97,11 @@ export function createTrackModel(track: Track, firstStyle: SeeThroughStyle = STY
     });
     const materials = new Set<Material>([plastics.whole, plastics.solid, plastics.clear, ...extra]);
     discard = () => {
+      dressing?.dispose();
       for (const material of materials) material.dispose();
       (uniforms.finishes!.value as Texture).dispose();
     };
-    const seeThrough = createSeeThrough(layers, surroundings, style.reach);
+    const seeThrough = createSeeThrough(layers, surroundings, style.reach, dressing?.update);
     return {
       companion: style.companion?.(uniforms) ?? null,
       seeThrough: {

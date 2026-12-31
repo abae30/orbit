@@ -1,5 +1,6 @@
 import { type Material, type Mesh, type MeshStandardMaterial, type Object3D, Vector3 } from "three";
 import type { Vec3 } from "../simulation";
+import type { Piece } from "../track";
 
 /**
  * How far in front of the marble's middle the track must be to clear at all, and
@@ -31,7 +32,7 @@ export interface Moment {
 /**
  * One way to show the marble where track hides it. The GLSL goes into the plastic's
  * shader (see plastic.ts) and may use what that declares: `marble` and `inFront`,
- * `vViewPosition`, `vOwn`, `vStrip`, `vSeen`, `vColor_`, `viewMatrix`.
+ * `vViewPosition`, `vOwn`, `vStrip`, `vSeen`, `vColor_`, `vPiece`, `viewMatrix`.
  *
  * Each mesh of the track is drawn by one material while it cannot hide the marble, with
  * PASS_ undefined. When it may, the mesh is drawn with PASS_ 1, before or after the marble
@@ -56,10 +57,26 @@ export interface SeeThroughStyle {
    * where it is seen through the shell.
    */
   materials(given: { clear: MeshStandardMaterial; uniforms: SeeThroughUniforms & Record<string, { value: unknown }> }): Material[];
+  /**
+   * For a style that chooses by itself what opens, piece by piece. Called once for each track.
+   * It then draws what is open itself, and `materials` and `reach` count for nothing.
+   */
+  dress?(
+    track: { meshes: readonly Mesh[]; pieces: readonly Piece[] },
+    given: { clear: MeshStandardMaterial; uniforms: SeeThroughUniforms & Record<string, { value: unknown }> },
+  ): Dressing;
   /** Something that goes with the marble, in the room. It is moved to the marble's middle, and does not show in reflections. */
   companion?(uniforms: SeeThroughUniforms & Record<string, { value: unknown }>): Object3D;
   /** Called for each frame, before it is drawn. */
   update?(moment: Moment, uniforms: SeeThroughUniforms & Record<string, { value: unknown }>): void;
+}
+
+export interface Dressing {
+  /** For each mesh, what more to draw while it is open. It becomes the mesh's child. */
+  layers: readonly Object3D[];
+  /** Called for each frame, before it is drawn. Says of each mesh whether it is open. */
+  update(moment: Moment): boolean[];
+  dispose(): void;
 }
 
 /** Whether a ball around `middle` could have anything in it that is to be cleared, for an eye at `eye`. */
@@ -81,8 +98,13 @@ export interface Layers {
   open(on: boolean): void;
 }
 
-/** Opens the window wherever the track hides the marble. */
-export function createSeeThrough(layers: readonly Layers[], { inFront }: SeeThroughUniforms, reach: number) {
+/** Opens the window wherever the track hides the marble, or in those meshes that `choose` names. */
+export function createSeeThrough(
+  layers: readonly Layers[],
+  { inFront }: SeeThroughUniforms,
+  reach: number,
+  choose?: Dressing["update"],
+) {
   let loose = 0;
   let open: boolean[] = layers.map(() => false);
   const middle = new Vector3();
@@ -103,7 +125,7 @@ export function createSeeThrough(layers: readonly Layers[], { inFront }: SeeThro
       const { playing, fallen } = IN_FRONT;
       inFront.value.set(ease(playing.from, fallen.from), ease(playing.full, fallen.full), 0);
       show(
-        layers.map(({ solid }) => {
+        choose?.(view) ?? layers.map(({ solid }) => {
           if (!solid.geometry.boundingSphere) solid.geometry.computeBoundingSphere();
           const { center, radius } = solid.geometry.boundingSphere!;
           middle.copy(center).applyMatrix4(solid.matrixWorld);

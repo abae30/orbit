@@ -10,7 +10,7 @@ export const COLORS: Record<Piece["color"], number> = {
   teal: 0x12948f,
   marigold: 0xf2a117,
   "off-white": 0xf1ebdf,
-  yellow: 0xffdc68,
+  yellow: 0xffd050,
   orange: 0xff8024,
   lime: 0xb4dc2e,
   purple: 0x3f2391,

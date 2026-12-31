@@ -150,18 +150,22 @@ export function bigWheel({ at, axis, low, apart, colors }: BigWheelPlace) {
   // The board with the doorways is drawn from the wheel's side, with `down` to the right.
   const board: Plane = { at: add(at, scale(along, 0.02)), heading: way(90), up: along };
   const size = radius + 0.42;
-  const open = 23;
-  const outline: Flat[] = [];
-  const doors = [-apart, apart].map((degrees) => -degrees).sort((a, b) => a - b);
-  // `way(90)` is ahead on the plane, and to the right of that lies `ahead x up`.
-  const right = cross(way(90), along);
-  const sign = Math.sign(dot(right, down));
-  const flat = (degrees: number, r: number): Flat => [sign * r * Math.cos(degrees * DEGREE), r * Math.sin(degrees * DEGREE)];
-  doors.map((d) => -d).sort((a, b) => a - b).forEach((door, i, all) => {
-    const next = i + 1 < all.length ? all[i + 1]! : all[0]! + 360;
-    outline.push(flat(door - open, size), flat(door - open - 2, radius - 0.2), flat(door - open - 6, 1.15), flat(door - 25, 0.72), flat(door + 25, 0.72), flat(door + open + 6, 1.15), flat(door + open + 2, radius - 0.2), flat(door + open, size));
-    const [a, b] = [door + open, next - open];
-    for (let k = 1; k < 10; k++) outline.push(flat(mix(a, b, k / 10), size));
+  /** How far around from the middle of a doorway its side is, at some distance from the axle: a little wider than the lane. */
+  const side = (r: number) => Math.asin(Math.min(1, 0.86 / r)) / DEGREE;
+  // `way(90)` is ahead on the plane, and to the right of that lies `down`.
+  const flat = (degrees: number, r: number): Flat => [r * Math.cos(degrees * DEGREE), r * Math.sin(degrees * DEGREE)];
+  const right = down;
+  const doors = [-apart, apart].sort((a, b) => a - b);
+  const outline = doors.flatMap((door, i): Flat[] => {
+    const next = i + 1 < doors.length ? doors[i + 1]! : doors[0]! + 360;
+    const [a, b] = [door + side(size), next - side(size)];
+    return [
+      flat(door - side(size), size),
+      flat(door - side(1.05), 1.05),
+      ...[-40, 0, 40].map((degrees) => flat(door + degrees, 0.66)),
+      flat(door + side(1.05), 1.05),
+      ...Array.from({ length: 11 }, (_, k) => flat(mix(a, b, k / 10), size)),
+    ].slice(0, -1);
   });
   const spokeAt = (i: number) => way(apart + (360 / spokes) * (i + 0.5));
   const wheel: Section = {

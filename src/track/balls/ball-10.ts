@@ -154,7 +154,7 @@ const shy: Section = {
   mouldings: [...shyOne.frame, shyOne.bar, ...shyTwo.frame, shyTwo.bar, pegged(shyLane[2]!, "orange", 1)],
 };
 
-const LOOP = { around: 158, up: 11, radius: 1.7, shift: 2.1 };
+const LOOP = { around: 158, up: 11, radius: 1.7, shift: 2.25 };
 const loopAt = on(LOOP.around, LOOP.up);
 const looped = (degrees: number): Place => {
   const [sin, cos] = [Math.sin(degrees * DEGREE), Math.cos(degrees * DEGREE)];
@@ -174,7 +174,7 @@ const loop: Section = {
 
 // ---- The big wheel at the top ----
 
-const WHEEL = { around: 192, up: 41, far: 6.35 };
+const WHEEL = { around: 196, up: 41, far: 6.35 };
 export const wheel = bigWheel({
   at: scale(out(WHEEL.around, WHEEL.up), WHEEL.far),
   axis: upwards(WHEEL.around, WHEEL.up),
@@ -186,7 +186,7 @@ const boarding: Section = {
   name: "way up to the wheel",
   color: "yellow",
   steps: 2,
-  stations: track([from(last(loop.stations)), on(173, 19, { far: 8.05, lean: 14 }), on(172, 29, { far: 7.8, lean: 31 }), from(wheel.entry)], { width: 1.45, lips: [0.6, 0.6] }),
+  stations: track([from(last(loop.stations)), on(175.5, 19, { far: 8.05, lean: 14 }), on(176.5, 29, { far: 7.8, lean: 31 }), from(wheel.entry)], { width: 1.45, lips: [0.6, 0.6] }),
   mouldings: [wheel.board],
 };
 
@@ -197,7 +197,7 @@ const cakewalk: Section = {
   name: "cakewalk",
   color: "orange",
   steps: 3,
-  stations: track([from(wheel.exit), sway(210, 32, 34, 7.72), sway(212, 24, 4, 7.85), sway(214, 16, -17, 7.9), sway(217, 8, 12, 7.9), spot(220.5, 7.42, -0.1, 42, { lips: [0.7, 0.7] })], { width: 1.7, lips: [0.6, 0.6] }),
+  stations: track([from(wheel.exit), sway(213.5, 32, 34, 7.72), sway(214.5, 24, 4, 7.85), sway(216, 16, -14, 7.9), sway(218, 8, 10, 7.9), spot(220.5, 7.42, -0.1, 42, { heading: add(scale(out(222), -0.74), v(0, -0.67, 0)) })], { width: 1.7, lips: [0.85, 0.85] }),
 };
 const second = home({ color: "purple", out: out(221, 4), down: v(0, -1, 0), leaves: "right", level: 75 });
 const secondHome: Section = { ...second.sections[0]!, name: "second home" };
@@ -245,7 +245,7 @@ const teacup: Section = {
 
 const swingFrom = track([{ at: teacupFrame.place(TEACUP.radius + 0.22, -0.06), up: teacupFrame.above, heading: teacupFrame.ahead }, on(320, -30), on(320, -23)], lane);
 const rising: Section = { name: "way up to the swing", color: "yellow", steps: 1, stations: swingFrom };
-const swing = moulded(swingingCarrier(last(swingFrom), { colors: { track: "orange", cradle: "lime" }, lip: 0.16 }), { colors: { "off-white": "purple" } });
+const swing = moulded(swingingCarrier(last(swingFrom), { colors: { track: "orange", cradle: "lime" }, lip: 0.3 }), { colors: { "off-white": "purple" } });
 
 const swungTo = (Math.asin(unit(swing.end.at).y) * 180) / Math.PI;
 const ROPE = { around: 320, from: swungTo + 1, to: 53 };

@@ -1,12 +1,16 @@
 # Orbit
 
+**Play it: [orbitmaze.pages.dev](https://orbitmaze.pages.dev/)**, best on a phone.
+
 A realistic marble-maze ball that you play in the browser. Tilt your phone, and the clear ball turns in your hands while a steel marble rolls along the tracks inside it.
 
 ![Three of the ten balls: The original, The clockwork and The nest](docs/balls.jpg)
 
 There is one ball on a plain white page, and nothing else to distract from it: no timer, no score, no sound. Reach the end and you get some gentle confetti.
 
-## Run it
+## Run it yourself
+
+Only needed for working on the code.
 
 You need [Node.js](https://nodejs.org) 22.12 or newer.
 
@@ -19,7 +23,7 @@ Then open the address it prints.
 
 ### On a phone
 
-This is how it is meant to be played. The phone must be on the same Wi-Fi as the computer, which must be a Mac, since the script uses a Mac command to find its own address.
+This tries out changes on a phone before they go online. The phone must be on the same Wi-Fi as the computer, which must be a Mac, since the script uses a Mac command to find its own address.
 
 ```sh
 npm run phone
@@ -71,7 +75,7 @@ It is written in TypeScript and built with [Vite](https://vite.dev). [Three.js](
 
 ### Good to know
 
-- **Putting it online:** it is a static site, so any host will do. On Cloudflare Pages, connect this repo with the build command `npm run build` and the output directory `dist`. From then on, every push to `main` goes live by itself.
+- **Putting changes online:** every push to `main` goes live by itself, through Cloudflare Pages. It runs `npm run build` and serves the `dist` folder.
 - **Handy addresses:** add `#7` to open ball 7, `?confetti` to see the confetti, `?debug` for live figures, or `?quality=0` for the best picture.
 - **Adding a ball:** copy one of the files in `src/track/balls/`, change it, and add it to the list in `index.ts` there.
 - **Saved points:** the git tag `five-balls-saved` is the game with only its first five balls, and `five-see-through-styles` has two see-through styles that were later dropped.

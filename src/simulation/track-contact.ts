@@ -1,7 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { MARBLE_RADIUS, SHELL_RADIUS } from "../dimensions";
 import type { BuiltTrack, Spot } from "../track";
-import { type Pose, type Vec3, length, seenFrom, subtract } from "./vector";
+import { type Pose, type Vec3, length, seenFrom } from "./vector";
 
 export interface Progress {
   /**
@@ -10,7 +10,7 @@ export interface Progress {
    * back on that. Otherwise the last status holds, so a jump across a gap that
    * brushes the edges is not a fall.
    *
-   * `finished` once the marble has settled in the finish cup, until it leaves it.
+   * `finished` once the marble has been in the finish cup for a moment, until it leaves it.
    */
   status: "on-track" | "fallen" | "finished";
   /** The step the marble is on, or was last on, counting from 1. */
@@ -21,8 +21,11 @@ export interface Progress {
 const TOUCH = 0.03;
 /** Seconds against the track's edges or underside before that counts as a fall. */
 const BRUSH = 0.25;
-/** The marble has settled once it stays within this many centimetres for so many seconds. */
-const SETTLED = { within: 0.05, seconds: 0.5 };
+/**
+ * Seconds in the finish cup before that counts. It need not come to rest there: in
+ * a hand it hardly ever does, and the player would wonder whether they had finished.
+ */
+const ARRIVED = 0.1;
 
 /** Fixes the track to the maze ball's body and watches the marble's way along it. */
 export function createTrackContact(
@@ -68,22 +71,17 @@ export function createTrackContact(
   let progress: Progress = { status: "on-track", step: 1 };
   /** Seconds spent touching other parts of the track since the running surface. */
   let astray = 0;
-  /** Where the marble last came to a stop in the finish cup, and for how long it has stayed. */
-  let resting: { at: Vec3; seconds: number } | null = null;
+  /** Seconds that the marble has been in the finish cup. */
+  let inCup = 0;
 
-  /** Whether a marble here, over this spot, has come to rest in the finish cup or still lies in it. */
-  function finished(position: Vec3, spot: Spot | null): boolean {
+  /** Whether a marble over this spot has arrived in the finish cup or is still in it. */
+  function finished(spot: Spot | null): boolean {
     if (!spot?.finish || spot.gap > MARBLE_RADIUS) {
-      resting = null;
+      inCup = 0;
       return false;
     }
-    // Once settled, being jostled about in the cup does not undo it.
-    if (progress.status === "finished") return true;
-    if (!resting || length(subtract(position, resting.at)) > SETTLED.within) {
-      resting = { at: position, seconds: 0 };
-    }
-    resting.seconds += world.timestep;
-    return resting.seconds > SETTLED.seconds;
+    inCup += world.timestep;
+    return inCup > ARRIVED;
   }
 
   return {
@@ -102,7 +100,7 @@ export function createTrackContact(
         marbleAt,
       );
       const spot = built.below(position, parts);
-      if (finished(position, spot)) {
+      if (finished(spot)) {
         astray = 0;
         progress = { status: "finished", step: spot!.step };
         return progress;

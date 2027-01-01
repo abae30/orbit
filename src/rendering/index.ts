@@ -41,7 +41,7 @@ export interface View {
   shellRadius(): number;
   /** Where the shell's centre is on screen, in CSS pixels from the middle of the canvas, y down. */
   shellCentre(): { x: number; y: number };
-  /** Let confetti fall, as when the marble has settled in the finish cup. */
+  /** Let confetti fall, as when the marble has arrived in the finish cup. */
   celebrate(): void;
   /** Take away any confetti at once, for a new start. */
   clearConfetti(): void;

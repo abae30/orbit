@@ -24,11 +24,14 @@ const MOST = 60;
 const BEHIND = 0.62;
 /** Depths they fall at, in centimetres from the middle of the maze ball: clear of the shell, however it is shaken. */
 const DEPTH = { from: 14.5, to: 21 };
-/** Seconds over which pieces are let go, and that each takes to cross the window. */
-const RELEASE = 2.6;
+/**
+ * Seconds over which pieces are let go, and that each takes to cross the window.
+ * Some are let go before the fall begins, so that they show the moment it does.
+ */
+const RELEASE = { from: -0.6, to: 1.4 };
 const CROSSING = { from: 4.6, to: 5.8 };
 /** Seconds of fading in, staying and fading out, for players who asked for less motion. */
-const STILL = { in: 1.2, stay: 2, out: 1.6 };
+const STILL = { in: 0.25, stay: 2, out: 1.6 };
 /** Longest that one frame may move pieces, in seconds, so that a pause does not make them jump. */
 const LONGEST_FRAME = 0.1;
 /** Back at or before this share of the way to the finish, the player is on another run. */
@@ -90,8 +93,8 @@ function cutPieces(count: number, behind: number): Piece[] {
       up: ((i + Math.random()) / count) * 2 - 1,
       depth: i < behind ? -depth : depth,
       size: new Vector3(length, length * between(0.5, 0.75), length),
-      // The first few come alone, and the last few too.
-      after: (RELEASE * (Math.random() + Math.random())) / 2,
+      // Evenly over the release, in an order that has nothing to do with where they fall.
+      after: RELEASE.from + (RELEASE.to - RELEASE.from) * ((offset + i * 0.754878) % 1),
       crossing: between(CROSSING.from, CROSSING.to),
       sway: { reach: between(0.4, 1.3), pace: between(1.6, 2.8), phase: between(0, 2 * Math.PI) },
       tumble: { pace: eitherWay(between(1.2, 3.6)), phase: between(0, 2 * Math.PI) },
@@ -110,7 +113,7 @@ function paperShape(): PlaneGeometry {
 }
 
 /**
- * Paper pieces that drift down outside the shell once the marble has settled in the
+ * Paper pieces that drift down outside the shell once the marble has arrived in the
  * finish cup. They keep to the window and not to the room, so that they fall
  * as gently and fill it as evenly however it is zoomed.
  */

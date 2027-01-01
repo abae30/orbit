@@ -71,7 +71,7 @@ It is written in TypeScript and built with [Vite](https://vite.dev). [Three.js](
 
 ### Good to know
 
-- **A version to put on a server:** `npm run build` makes one in `dist/`.
+- **Putting it online:** it is a static site, so any host will do. On Cloudflare Pages, connect this repo with the build command `npm run build` and the output directory `dist`. From then on, every push to `main` goes live by itself.
 - **Handy addresses:** add `#7` to open ball 7, `?confetti` to see the confetti, `?debug` for live figures, or `?quality=0` for the best picture.
 - **Adding a ball:** copy one of the files in `src/track/balls/`, change it, and add it to the list in `index.ts` there.
 - **Saved points:** the git tag `five-balls-saved` is the game with only its first five balls, and `five-see-through-styles` has two see-through styles that were later dropped.

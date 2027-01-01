@@ -4,7 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Orbit</title>
-    <link rel="icon" href="data:," />
+    <meta name="description" content="A marble maze inside a clear ball. Tilt your phone to roll the marble to the end." />
+    <meta property="og:title" content="Orbit" />
+    <meta property="og:description" content="A marble maze inside a clear ball. Tilt your phone to roll the marble to the end." />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon.png" />
     <link rel="stylesheet" href="/src/style.css" />
     <script>
       // Kept in old JavaScript, for it speaks up when the browser cannot load the rest.
@@ -27,7 +33,8 @@
     </script>
   </head>
   <body>
-    <noscript><p>Sorry, Orbit needs JavaScript.</p></noscript>
+    <div class="loading" role="status" aria-label="Loading"></div>
+    <noscript><style>.loading { display: none; }</style><p>Sorry, Orbit needs JavaScript.</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

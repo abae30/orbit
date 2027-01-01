@@ -15,7 +15,7 @@ const FRONT = -0.45;
  * last ends in the finish cup. To change the length, leave a stretch out or add one.
  *
  * Everything keeps a marble's room from everything else, and 0.5 cm from the shell. Whatever
- * is moved must be checked again for that: `tests/full-*.test.ts` do.
+ * is moved must be checked again for that.
  */
 const stretches: Stretch[] = [stretchOne(), stretchTwo(), stretchThree()];
 
